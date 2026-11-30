@@ -1,4 +1,3 @@
-
 <?php
 
 /*
@@ -120,5 +119,63 @@ class UserDAO
 
         return (int) $this->db->lastInsertId();
     }
+    
+    
+    // Updates the authenticated user's personal information
+    public function updateProfile(
+        int $userId,
+        string $name,
+        string $email,
+        string $phone,
+        string $nif,
+        ?string $passwordHash = null
+    ): void {
+
+        $sql = "
+            UPDATE `user`
+            SET name = ?,
+                email = ?,
+                phone = ?,
+                nif = ?,
+                password_hash = COALESCE(?, password_hash)
+            WHERE user_id = ?
+              AND account_status = 'active'
+        ";
+
+        $stmt = $this->db->prepare($sql);
+
+        $stmt->execute([
+            $name,
+            $email,
+            $phone,
+            $nif,
+            $passwordHash,
+            $userId
+        ]);
+    }
+
+
+    // Updates or removes the user's profile photo
+    public function updateProfilePhoto(
+        int $userId,
+        ?string $photoPath
+    ): void {
+
+        $sql = "
+            UPDATE `user`
+            SET profile_photo = ?
+            WHERE user_id = ?
+              AND account_status = 'active'
+        ";
+
+        $stmt = $this->db->prepare($sql);
+
+        $stmt->execute([
+            $photoPath,
+            $userId
+        ]);
+    }
+
+
 }
 

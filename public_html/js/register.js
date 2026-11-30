@@ -35,7 +35,7 @@ function isValidNIF(nif) {
 /* Register form */
 
 document.getElementById("register-form")
-    .addEventListener("submit", function (event) {
+    .addEventListener("submit", async function (event) {
 
     event.preventDefault();
 
@@ -198,40 +198,90 @@ document.getElementById("register-form")
         );
     }
 
-    /* USERNAME AND EMAIL MUST BE NEW (accounts.js) */
-
-    if (username.value.trim() !== "" && findAccount(username.value)) {
-        showError(
-            username,
-            "This username is already taken."
-        );
-    }
-
-    if (emailPattern.test(email.value.trim()) && findAccount(email.value)) {
-        showError(
-            email,
-            "An account with this email already exists. Log in instead."
-        );
-    }
-
+    
     /* STOP IF ANY FIELD IS INVALID */
 
     if (!valid) {
         return;
     }
 
-    /* SUCCESS - SAVE THE ACCOUNT AND SHOW WHAT HAPPENS NEXT */
+    /* REGISTER THROUGH THE BACKEND API */
 
-    const account = registerAccount({            // accounts.js
-        username: username.value.trim(),
-        name: fullName.value.trim(),
-        email: email.value.trim(),
-        phone: phone.value.trim(),
-        nif: nifValue,
-        role: role.value
-    });
+    const submitButton = document.querySelector(
+        "#register-form button[type='submit']"
+    );
 
-    showRegisterResult(account);
+    if (submitButton.disabled) {
+        return;
+    }
+
+    const originalText = submitButton.textContent;
+
+    submitButton.disabled = true;
+    submitButton.textContent = "Creating account...";
+
+    try {
+
+        const response = await fetch("api/register.php", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                username: username.value.trim(),
+                name: fullName.value.trim(),
+                email: email.value.trim(),
+                phone: phone.value.trim(),
+                nif: nifValue,
+                role: role.value,
+                password: password.value
+            })
+        });
+
+        const result = await response.json();
+
+        /* Handle registration errors */
+
+        if (!response.ok || !result.ok) {
+
+            const error = result.error || "Registration failed.";
+
+            if (error === "This username is already taken.") {
+                showError(username, error);
+
+            } else if (error === "An account with this email already exists.") {
+                showError(email, error);
+
+            } else if (error === "This NIF is already registered.") {
+                showError(nif, error);
+
+            } else {
+                message.textContent = error;
+                message.style.display = "block";
+                message.style.color = "#b91c1c";
+            }
+
+            return;
+        }
+
+        /* Show the existing registration result */
+
+        showRegisterResult(result.data);
+
+    } catch (error) {
+
+        message.textContent =
+            "Unable to complete registration. Please try again.";
+
+        message.style.display = "block";
+        message.style.color = "#b91c1c";
+
+    } finally {
+
+        submitButton.disabled = false;
+        submitButton.textContent = originalText;
+    }
+
 });
 
 
@@ -273,17 +323,15 @@ function showRegisterResult(account) {
     } else {
 
         const approver = account.role === "courier" ? "Staff" : "the Admin";
-        const page = account.role === "courier"
-            ? "Courier Approvals"
-            : "Staff Approvals";
+        
 
         icon.textContent = "⏳";
         icon.className = "result-icon is-waiting";
         title.textContent = "Account created, waiting for approval";
         text.textContent =
-            "Thanks, " + firstName + "! " + capitalize(approver) +
-            " will review your " + account.role + " account before you can log in. " +
-            "Your request now appears on the " + page + " page.";
+    "Thanks, " + firstName + "! " + capitalize(approver) +
+    " will review your " + account.role +
+    " account before you can log in.";
 
         addSteps(steps, ["Registered", "Approval by " + approver, "Log in"], 1);
         addLink(actions, "Back to home", "cms-home.html", true);

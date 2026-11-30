@@ -30,13 +30,19 @@
    available right now, while the file runs, so we keep it. */
 const topbarSettings = document.currentScript.dataset;
 
-// The user of this page (session.js): the logged-in user if they have
-// this page's role, otherwise the demo user written in data-name.
+
+// Retrieve the authenticated user from the PHP session.
 const pageUser = typeof getPageUser === "function"
     ? getPageUser((topbarSettings.role || "").toLowerCase())
     : null;
-const topbarUsername = pageUser ? pageUser.username : topbarSettings.username;
-const topbarName = pageUser ? pageUser.name : topbarSettings.name;
+
+// Never fall back to a demo account.
+if (!pageUser) {
+    return;
+}
+
+const topbarName = pageUser.name;
+
 
 
 /* ---------------------------------------------------------
@@ -173,32 +179,19 @@ function getTopbarInitials(fullName) {
     return first.concat(last).toUpperCase();
 }
 
-// If the user changed their name on the profile page, use that name
+
+// Returns the authenticated user's name from the server.
 function getDisplayName() {
-    let name = topbarName || "User";
-    try {
-        const profiles = JSON.parse(localStorage.getItem("cmsProfiles") || "{}");
-        const saved = profiles[topbarUsername];
-        if (saved !== undefined && saved.fullName) {
-            name = saved.fullName;
-        }
-    } catch (error) {
-        // storage blocked: keep the name from the HTML
-    }
-    return name;
+    return topbarName || "User";
 }
 
-// The photo this user added on the profile page, or null
-// (saved by profile.js under the key "cmsProfilePhotos")
+
+
+// Returns the profile photo stored in the database.
 function getProfilePhoto() {
-    try {
-        const photos = JSON.parse(localStorage.getItem("cmsProfilePhotos") || "{}");
-        const photo = photos[topbarUsername];
-        return photo === undefined ? null : photo;
-    } catch (error) {
-        return null;                             // storage blocked: show the initials
-    }
+    return pageUser.profile_photo || null;
 }
+
 
 // Creates an element with a class and (optional) text
 function createElement(tag, className, text) {

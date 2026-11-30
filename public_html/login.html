@@ -196,7 +196,7 @@
 
             <h1>Welcome Back!</h1>
 
-            <form id="login-form" novalidate>
+            <form id="login-form" method="post" novalidate>
 
                 <label for="username">Email or username</label>
                 <input type="text" id="username"
@@ -239,22 +239,22 @@
                 <p class="demo-divider"><span id="demoTitle">or explore a demo account</span></p>
 
                 <div class="demo-grid">
-                    <a href="my-orders.html" class="demo-card" data-username="marta.ferreira">
+                    <a href="#login-form" class="demo-card" data-username="marta.ferreira">
                         <span class="demo-icon" aria-hidden="true">📦</span>
                         <strong>Client</strong>
                         <small>Marta · orders &amp; products</small>
                     </a>
-                    <a href="courier-available-orders.html" class="demo-card" data-username="diogo.silva">
+                    <a href="#login-form" class="demo-card" data-username="diogo.silva">
                         <span class="demo-icon" aria-hidden="true">🚚</span>
                         <strong>Courier</strong>
                         <small>Diogo · routes &amp; vehicles</small>
                     </a>
-                    <a href="staff_courier_approvals.html" class="demo-card" data-username="rita.almeida">
+                    <a href="#login-form" class="demo-card" data-username="rita.almeida">
                         <span class="demo-icon" aria-hidden="true">📋</span>
                         <strong>Staff</strong>
                         <small>Rita · approvals &amp; alerts</small>
                     </a>
-                    <a href="admin_dashboard.html" class="demo-card" data-username="admin">
+                    <a href="#login-form" class="demo-card" data-username="admin">
                         <span class="demo-icon" aria-hidden="true">💼</span>
                         <strong>Admin</strong>
                         <small>Carlos · dashboard &amp; staff</small>
@@ -262,9 +262,9 @@
                 </div>
 
                 <p class="demo-hint">
-                    Or log in with <code>marta.ferreira</code>, <code>diogo.silva</code>,
-                    <code>rita.almeida</code> or <code>admin</code> and any password.
-                </p>
+    Select a demo account above or enter its username manually.
+    The demo password is <code>demo123</code>.
+</p>
 
                 <p class="demo-register">New here? <a href="register.html">Create an account</a></p>
             </section>
@@ -272,8 +272,6 @@
         </section>
 
     </main>
-<script src="js/accounts.js"></script>
-<script src="js/session.js"></script>
 <script src="js/login.js"></script>
 
 <!-- PASSWORD RESET POPUP -->

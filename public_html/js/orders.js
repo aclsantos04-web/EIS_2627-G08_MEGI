@@ -34,17 +34,21 @@
    --------------------------------------------------------- */
 // The courier using the page (session.js): the logged-in courier,
 // or the demo courier Diogo Silva when nobody is logged in.
-const COURIER_NAME = typeof getPageUser === "function"
-    ? getPageUser("courier").name
-    : "Diogo Silva";
-// Each courier has their own active order ("cmsActiveOrder" for Diogo,
-// "cmsActiveOrder_<username>" for the others)
-const COURIER_USERNAME = typeof getPageUser === "function"
-    ? getPageUser("courier").username
-    : "diogo.silva";
-const ACTIVE_ORDER_KEY = typeof userStorageKey === "function"
+
+const courierAccount = getPageUser("courier");
+
+const COURIER_NAME = courierAccount
+    ? courierAccount.name
+    : null;
+
+const COURIER_USERNAME = courierAccount
+    ? courierAccount.username
+    : null;
+
+const ACTIVE_ORDER_KEY = courierAccount
     ? userStorageKey("cmsActiveOrder", "courier")
-    : "cmsActiveOrder";
+    : "cmsActiveOrder_inactive";
+
 
 const SAMPLE_ORDERS = [
     {

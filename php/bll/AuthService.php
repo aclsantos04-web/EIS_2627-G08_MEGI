@@ -1,4 +1,3 @@
-
 <?php
 
 /*
@@ -202,6 +201,227 @@ class AuthService
             'account_status' => $user['account_status']
         ];
     }
+    
+    
+    // Retrieves an active user and validates role permissions
+    public function getAuthenticatedUser(
+        int $userId,
+        array $allowedRoles = []
+    ): array {
+
+        $user = $this->userDAO->getById($userId);
+
+        // Check whether the account exists and is active
+        if ($user === null ||
+            $user['account_status'] !== 'active') {
+
+            throw new DomainException(
+                'Account is not active.', 401
+            );
+        }
+
+        // Check role permissions
+        if (!empty($allowedRoles) &&
+            !in_array($user['role'], $allowedRoles, true)) {
+
+            throw new DomainException(
+                'Access denied.', 403
+            );
+        }
+
+        // Never expose the password hash
+        return [
+            'user_id' => (int) $user['user_id'],
+            'username' => $user['username'],
+            'name' => $user['name'],
+            'email' => $user['email'],
+            'phone' => $user['phone'],
+            'nif' => $user['nif'],
+            'role' => $user['role'],
+            'account_status' => $user['account_status'],
+            'profile_photo' => $user['profile_photo'],
+            'created_at' => $user['created_at']
+        ];
+    }
+
+
+
+    // Updates the authenticated user's profile
+    public function updateProfile(
+        int $userId,
+        array $data
+    ): array {
+
+        // Retrieve the current account
+        $user = $this->userDAO->getById($userId);
+
+        if ($user === null ||
+            $user['account_status'] !== 'active') {
+
+            throw new DomainException(
+                'Account is not active.', 401
+            );
+        }
+
+        // Read personal information
+        $name = trim($this->getString($data, 'name'));
+        $email = trim($this->getString($data, 'email'));
+        $phone = trim($this->getString($data, 'phone'));
+        $nif = trim($this->getString($data, 'nif'));
+
+        // Validate full name
+        if (mb_strlen($name) < 2 ||
+            mb_strlen($name) > 120) {
+
+            throw new InvalidArgumentException(
+                'Please enter a valid full name.', 422
+            );
+        }
+
+        // Validate email
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)
+            || mb_strlen($email) > 120) {
+
+            throw new InvalidArgumentException(
+                'Please enter a valid email address.', 422
+            );
+        }
+
+        // Validate phone
+        if (!preg_match('/^[29][0-9]{8}$/D', $phone)) {
+
+            throw new InvalidArgumentException(
+                'Phone must have 9 digits and start with 2 or 9.',
+                422
+            );
+        }
+
+        // Validate NIF when it is changed
+        if ($nif === '' ||
+            ($nif !== $user['nif'] &&
+             !$this->isValidNif($nif))) {
+
+            throw new InvalidArgumentException(
+                'Please enter a valid Portuguese NIF.', 422
+            );
+        }
+
+        // Check whether another account uses this email
+        $existingEmail = $this->userDAO->getByEmail($email);
+
+        if ($existingEmail !== null &&
+            (int) $existingEmail['user_id'] !== $userId) {
+
+            throw new DomainException(
+                'This email is already used by another account.',
+                409
+            );
+        }
+
+        // Check whether another account uses this NIF
+        $existingNif = $this->userDAO->getByNif($nif);
+
+        if ($existingNif !== null &&
+            (int) $existingNif['user_id'] !== $userId) {
+
+            throw new DomainException(
+                'This NIF is already registered.', 409
+            );
+        }
+
+        // Optional password change
+        $currentPassword = $this->getString(
+            $data, 'current_password'
+        );
+
+        $newPassword = $this->getString(
+            $data, 'new_password'
+        );
+
+        $confirmPassword = $this->getString(
+            $data, 'confirm_password'
+        );
+
+        $passwordHash = null;
+
+        if ($currentPassword !== '' ||
+            $newPassword !== '' ||
+            $confirmPassword !== '') {
+
+            // Verify the current password
+            if (!password_verify(
+                $currentPassword,
+                $user['password_hash']
+            )) {
+
+                throw new DomainException(
+                    'Current password is incorrect.', 422
+                );
+            }
+
+            // Validate the new password
+            if (trim($newPassword) === ''
+                || mb_strlen($newPassword) < 8
+                || strlen($newPassword) > 72
+                || str_contains($newPassword, "\0")) {
+
+                throw new InvalidArgumentException(
+                    'Password must contain at least 8 characters '
+                    . 'and no more than 72 bytes.', 422
+                );
+            }
+
+            // The new password must be different
+            if ($currentPassword === $newPassword) {
+
+                throw new InvalidArgumentException(
+                    'The new password must be different '
+                    . 'from the current one.', 422
+                );
+            }
+
+            // Confirm the new password
+            if ($newPassword !== $confirmPassword) {
+
+                throw new InvalidArgumentException(
+                    'Passwords do not match.', 422
+                );
+            }
+
+            $passwordHash = password_hash(
+                $newPassword,
+                PASSWORD_DEFAULT
+            );
+        }
+
+        // Save the changes through the Data Access Layer
+        try {
+
+            $this->userDAO->updateProfile(
+                $userId,
+                $name,
+                $email,
+                $phone,
+                $nif,
+                $passwordHash
+            );
+
+        } catch (PDOException $e) {
+
+            if (($e->errorInfo[1] ?? null) === 1062) {
+
+                throw new DomainException(
+                    'Email or NIF already registered.', 409
+                );
+            }
+
+            throw $e;
+        }
+
+        // Return the updated account without its password hash
+        return $this->getAuthenticatedUser($userId);
+    }
+
 
     // Reads a string safely from the registration data
     private function getString(array $data, string $key): string
