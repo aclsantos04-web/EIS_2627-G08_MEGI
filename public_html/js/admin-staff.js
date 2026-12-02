@@ -1,589 +1,708 @@
+
 /* =========================================================
-   ADMIN - STAFF APPROVALS
-   Handles request review, decisions, filters and history.
+   admin-staff.js - ADMIN STAFF APPROVALS
+   Retrieves staff accounts and manages approval decisions
+   through the PHP backend.
    ========================================================= */
 
-const staffRows = document.querySelectorAll("#staffTable tr");
-const staffSearch = document.getElementById("staffSearch");
-const statusFilter = document.getElementById("statusFilter");
+document.addEventListener("DOMContentLoaded", function () {
 
-const pendingCount = document.getElementById("pendingCount");
-const approvedCount = document.getElementById("approvedCount");
-const rejectedCount = document.getElementById("rejectedCount");
+    const staffTable = document.getElementById("staffTable");
+    const staffSearch = document.getElementById("staffSearch");
+    const statusFilter = document.getElementById("statusFilter");
 
-const staffDialog = document.getElementById("staffDialog");
-const dialogTitle = document.getElementById("dialogTitle");
-const dialogRequestId = document.getElementById("dialogRequestId");
-const dialogName = document.getElementById("dialogName");
-const dialogAvatar = document.getElementById("dialogAvatar");
-const dialogUsername = document.getElementById("dialogUsername");
-const dialogEmail = document.getElementById("dialogEmail");
-const dialogNif = document.getElementById("dialogNif");
-const dialogDate = document.getElementById("dialogDate");
-const dialogStatus = document.getElementById("dialogStatus");
+    const pendingCount = document.getElementById("pendingCount");
+    const approvedCount = document.getElementById("approvedCount");
+    const rejectedCount = document.getElementById("rejectedCount");
 
-const decisionHistory = document.getElementById("decisionHistory");
-const historyList = document.getElementById("historyList");
-const decisionMessage = document.getElementById("decisionMessage");
-const decisionReason = document.getElementById("decisionReason");
-const decisionError = document.getElementById("decisionError");
+    const staffDialog = document.getElementById("staffDialog");
+    const dialogTitle = document.getElementById("dialogTitle");
+    const dialogRequestId = document.getElementById("dialogRequestId");
+    const dialogName = document.getElementById("dialogName");
+    const dialogAvatar = document.getElementById("dialogAvatar");
+    const dialogUsername = document.getElementById("dialogUsername");
+    const dialogEmail = document.getElementById("dialogEmail");
+    const dialogNif = document.getElementById("dialogNif");
+    const dialogDate = document.getElementById("dialogDate");
+    const dialogStatus = document.getElementById("dialogStatus");
 
-const dialogApprove = document.getElementById("dialogApprove");
-const dialogReject = document.getElementById("dialogReject");
-const closeDialog = document.getElementById("closeDialog");
-const closeDialogButton = document.getElementById("closeDialogButton");
+    const decisionHistory = document.getElementById("decisionHistory");
+    const historyList = document.getElementById("historyList");
+    const decisionMessage = document.getElementById("decisionMessage");
+    const decisionReason = document.getElementById("decisionReason");
+    const decisionError = document.getElementById("decisionError");
 
-// The Admin who is logged in (session.js) is recorded as "Decided by"
-const currentAdmin = getPageUser("admin").name;
-const storageKey = "cmsStaffApprovalDecisions";
+    const dialogApprove = document.getElementById("dialogApprove");
+    const dialogReject = document.getElementById("dialogReject");
+    const closeDialog = document.getElementById("closeDialog");
+    const closeDialogButton = document.getElementById("closeDialogButton");
 
-let selectedRow = null;
+    let staffAccounts = [];
+    let selectedStaff = null;
+    let decisionInProgress = false;
+    let historyVersion = 0;
 
-
-/* ---------- Local storage ---------- */
-
-/* Ler decisões guardadas */
-function getStoredDecisions() {
-    const storedData = localStorage.getItem(storageKey);
-
-    if (!storedData) {
-        return {};
+    // Protect the page against unauthorized users
+    if (!staffTable || !getPageUser("admin")) {
+        return;
     }
 
-    try {
-        return JSON.parse(storedData);
-    } catch (error) {
-        console.error("Could not read Staff approval decisions.", error);
-        return {};
-    }
-}
 
-/* Guardar decisões */
-function saveStoredDecisions(decisions) {
-    localStorage.setItem(storageKey, JSON.stringify(decisions));
-}
+    /* ---------- API communication ---------- */
 
-/* Cada pedido possui um identificador próprio */
-function getRequestKey(row) {
-    return row.dataset.requestId;
-}
+    async function approvalRequest(url, options = {}) {
 
-function getRowEmail(row) {
-    return row.children[1].textContent.trim();
-}
+        const response = await fetch(url, {
+            credentials: "same-origin",
+            cache: "no-store",
+            ...options
+        });
 
-/*
- * Compatibilidade com a versão anterior,
- * em que apenas era guardada a última decisão.
- */
-function normalizeDecisionData(data) {
-    if (!data) {
-        return null;
-    }
+        const result = await response.json();
 
-    if (Array.isArray(data.history)) {
-        return data;
-    }
+        if (!response.ok || !result.ok) {
 
-    if (data.status) {
-        return {
-            currentStatus: data.status,
-            history: [{
-                previousStatus: "pending",
-                decision: data.status,
-                decidedBy: data.decidedBy || "Unknown Admin",
-                date: data.date || "Date unavailable",
-                justification: data.justification || "No justification recorded.",
-                consequence: getAccessConsequence(data.status)
-            }]
-        };
-    }
+            const error = new Error(
+                result.error || "Unable to process request."
+            );
 
-    return null;
-}
+            error.status = response.status;
 
-/* Restaurar decisões depois de atualizar a página */
-function restoreDecisions() {
-    const decisions = getStoredDecisions();
-    let changed = false;
-
-    staffRows.forEach(function (row) {
-        const requestId = getRequestKey(row);
-        const email = getRowEmail(row);
-
-        let savedData = decisions[requestId];
-
-        /*
-         * Compatibilidade com a versão anterior,
-         * que utilizava o email como chave.
-         */
-        if (!savedData && decisions[email]) {
-            savedData = normalizeDecisionData(decisions[email]);
-
-            if (savedData) {
-                decisions[requestId] = savedData;
-                delete decisions[email];
-                changed = true;
-            }
-        } else {
-            savedData = normalizeDecisionData(savedData);
+            throw error;
         }
 
-        if (!savedData) {
+        return result.data;
+    }
+
+
+    /* ---------- Auxiliary functions ---------- */
+
+    function displayStatus(status) {
+
+        return status === "active"
+            ? "approved"
+            : status;
+    }
+
+    function capitalize(value) {
+
+        return value.charAt(0).toUpperCase() +
+            value.slice(1);
+    }
+
+    function getInitials(name) {
+
+        const names = name.trim().split(/\s+/);
+
+        return (names[0]?.charAt(0) || "") +
+            (names[names.length - 1]?.charAt(0) || "");
+    }
+
+    function formatDate(value) {
+
+        const date = value.slice(0, 10).split("-");
+
+        return date.reverse().join("/");
+    }
+
+    function updateBadge(badge, status) {
+
+        badge.className = "badge";
+
+        if (status === "pending") {
+
+            badge.classList.add("badge-warning");
+            badge.textContent = "Pending";
+
+        } else if (status === "approved") {
+
+            badge.classList.add("badge-success");
+            badge.textContent = "Approved";
+
+        } else {
+
+            badge.classList.add("badge-danger");
+            badge.textContent = "Rejected";
+        }
+    }
+
+
+    /* ---------- Load staff accounts ---------- */
+
+    async function loadStaffAccounts() {
+
+        try {
+
+            const data = await approvalRequest(
+                "api/account_approvals.php"
+            );
+
+            staffAccounts = data.map(user => ({
+                ...user,
+
+                requestId: "STAFF-" +
+                    String(user.user_id).padStart(3, "0"),
+
+                status: displayStatus(user.account_status)
+            }));
+
+            renderTable();
+
+        } catch (error) {
+
+            staffAccounts = [];
+
+            updateStatistics();
+            showTableMessage(error.message);
+        }
+    }
+
+
+    /* ---------- Table messages ---------- */
+
+    function showTableMessage(message) {
+
+        staffTable.replaceChildren();
+
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+
+        cell.colSpan = 5;
+        cell.className = "empty-table-msg";
+        cell.textContent = message;
+
+        row.appendChild(cell);
+        staffTable.appendChild(row);
+    }
+
+
+    /* ---------- Update statistics ---------- */
+
+    function updateStatistics() {
+
+        pendingCount.textContent =
+            staffAccounts.filter(
+                user => user.status === "pending"
+            ).length;
+
+        approvedCount.textContent =
+            staffAccounts.filter(
+                user => user.status === "approved"
+            ).length;
+
+        rejectedCount.textContent =
+            staffAccounts.filter(
+                user => user.status === "rejected"
+            ).length;
+    }
+
+
+    /* ---------- Render staff accounts ---------- */
+
+    function renderTable() {
+
+        updateStatistics();
+
+        const search = staffSearch.value
+            .trim().toLowerCase();
+
+        const filter = statusFilter.value;
+
+        const filtered = staffAccounts.filter(user => {
+
+            const searchable = [
+                user.name,
+                user.username,
+                user.email,
+                user.nif,
+                user.requestId
+            ].join(" ").toLowerCase();
+
+            return searchable.includes(search) &&
+                (
+                    filter === "all" ||
+                    user.status === filter
+                );
+        });
+
+        staffTable.replaceChildren();
+
+        if (filtered.length === 0) {
+
+            showTableMessage(
+                "No staff requests match the current filter."
+            );
+
             return;
         }
 
-        decisions[requestId] = savedData;
-        row.dataset.status = savedData.currentStatus;
+        filtered.forEach(user => {
 
-        updateStatusBadge(row);
-    });
+            const row = document.createElement("tr");
 
-    if (changed) {
-        saveStoredDecisions(decisions);
+            // Staff name and avatar
+
+            const nameCell = document.createElement("td");
+
+            const userDiv = document.createElement("div");
+            userDiv.className = "staff-user";
+
+            const avatar = document.createElement("span");
+            avatar.className = "staff-avatar";
+            avatar.textContent = getInitials(user.name);
+
+            const name = document.createElement("strong");
+            name.textContent = user.name;
+
+            userDiv.append(avatar, name);
+            nameCell.appendChild(userDiv);
+
+
+            // Email and registration date
+
+            const emailCell = document.createElement("td");
+            emailCell.textContent = user.email;
+
+            const dateCell = document.createElement("td");
+            dateCell.textContent = formatDate(user.created_at);
+
+
+            // Account status
+
+            const statusCell = document.createElement("td");
+
+            const badge = document.createElement("span");
+
+            updateBadge(badge, user.status);
+
+            statusCell.appendChild(badge);
+
+
+            // Available actions
+
+            const actionsCell = document.createElement("td");
+
+            const actions = document.createElement("div");
+            actions.className = "approval-actions";
+
+            const viewButton = document.createElement("button");
+
+            viewButton.type = "button";
+
+            viewButton.className = user.status === "pending"
+                ? "btn btn-small btn-outline"
+                : "btn btn-small btn-secondary";
+
+            viewButton.textContent = user.status === "pending"
+                ? "View"
+                : "Review";
+
+            viewButton.addEventListener("click", function () {
+
+                openStaffDialog(user);
+
+            });
+
+            actions.appendChild(viewButton);
+
+            if (user.status === "pending") {
+
+                const approveButton =
+                    document.createElement("button");
+
+                approveButton.type = "button";
+                approveButton.className = "btn btn-small btn-success";
+                approveButton.textContent = "Approve";
+
+                approveButton.addEventListener("click", function () {
+
+                    openStaffDialog(user);
+                    decisionReason.focus();
+
+                });
+
+                const rejectButton =
+                    document.createElement("button");
+
+                rejectButton.type = "button";
+                rejectButton.className = "btn btn-small btn-danger";
+                rejectButton.textContent = "Reject";
+
+                rejectButton.addEventListener("click", function () {
+
+                    openStaffDialog(user);
+                    decisionReason.focus();
+
+                });
+
+                actions.append(approveButton, rejectButton);
+            }
+
+            actionsCell.appendChild(actions);
+
+            row.append(
+                nameCell,
+                emailCell,
+                dateCell,
+                statusCell,
+                actionsCell
+            );
+
+            staffTable.appendChild(row);
+        });
     }
-}
 
 
-/* ---------- Status and statistics ---------- */
+    /* ---------- Open staff details ---------- */
 
-/* Atualizar a badge de estado da tabela */
-function updateStatusBadge(row) {
-    const status = row.dataset.status;
-    const badge = row.querySelector(".badge");
+    function openStaffDialog(user) {
 
-    badge.className = "badge";
+        if (decisionInProgress) return;
 
-    if (status === "pending") {
-        badge.classList.add("badge-warning");
-        badge.textContent = "Pending";
-    } else if (status === "approved") {
-        badge.classList.add("badge-success");
-        badge.textContent = "Approved";
-    } else {
-        badge.classList.add("badge-danger");
-        badge.textContent = "Rejected";
+        selectedStaff = user;
+
+        dialogName.textContent = user.name;
+
+        dialogRequestId.textContent =
+            "Request " + user.requestId;
+
+        dialogUsername.textContent = user.username;
+        dialogEmail.textContent = user.email;
+        dialogNif.textContent = user.nif || "Not provided";
+
+        dialogDate.textContent =
+            formatDate(user.created_at);
+
+        dialogAvatar.textContent =
+            getInitials(user.name);
+
+        decisionReason.value = "";
+        decisionReason.classList.remove("invalid");
+        decisionError.textContent = "";
+
+        updateDialog();
+
+        staffDialog.showModal();
     }
-}
 
-/* Atualizar os indicadores superiores */
-function updateStatistics() {
-    let pending = 0;
-    let approved = 0;
-    let rejected = 0;
 
-    staffRows.forEach(function (row) {
-        if (row.dataset.status === "pending") {
-            pending++;
-        } else if (row.dataset.status === "approved") {
-            approved++;
-        } else if (row.dataset.status === "rejected") {
-            rejected++;
+    /* ---------- Update dialog ---------- */
+
+    function updateDialog() {
+
+        if (!selectedStaff) return;
+
+        const status = selectedStaff.status;
+
+        updateBadge(dialogStatus, status);
+
+        if (status === "pending") {
+
+            dialogTitle.textContent = "Staff Access Request";
+
+            decisionMessage.textContent =
+                "Review the account information and justify the decision before approving or rejecting this Staff request.";
+
+        } else {
+
+            dialogTitle.textContent = "Review Decision";
+
+            decisionMessage.textContent =
+                "This request is currently " + status +
+                ". A new justification is required to change the decision.";
         }
-    });
 
-    pendingCount.textContent = pending;
-    approvedCount.textContent = approved;
-    rejectedCount.textContent = rejected;
-}
+        dialogApprove.disabled =
+            decisionInProgress || status === "approved";
 
+        dialogReject.disabled =
+            decisionInProgress || status === "rejected";
 
-/* ---------- Table actions ---------- */
-
-/* Criar as ações adequadas ao estado de cada pedido */
-function updateRowActions(row) {
-    const actions = row.querySelector(".approval-actions");
-    const status = row.dataset.status;
-
-    actions.innerHTML = "";
-
-    const viewButton = document.createElement("button");
-    viewButton.type = "button";
-
-    if (status === "pending") {
-        viewButton.className = "btn btn-small btn-outline";
-        viewButton.textContent = "View";
-    } else {
-        viewButton.className = "btn btn-small btn-secondary";
-        viewButton.textContent = "Review";
+        renderDecisionHistory();
     }
 
-    viewButton.addEventListener("click", function () {
-        openStaffDialog(row);
-    });
 
-    actions.appendChild(viewButton);
+    /* ---------- Decision history ---------- */
 
-    /*
-     * Pending requests also show Approve and Reject.
-     * The decision is only completed after reviewing,
-     * justifying and confirming the action.
-     */
-    if (status === "pending") {
-        const approveButton = document.createElement("button");
-        const rejectButton = document.createElement("button");
+    async function renderDecisionHistory() {
 
-        approveButton.type = "button";
-        approveButton.className = "btn btn-small btn-success";
-        approveButton.textContent = "Approve";
+        const user = selectedStaff;
+        const version = ++historyVersion;
 
-        rejectButton.type = "button";
-        rejectButton.className = "btn btn-small btn-danger";
-        rejectButton.textContent = "Reject";
-
-        approveButton.addEventListener("click", function () {
-            openStaffDialog(row);
-            decisionReason.focus();
-        });
-
-        rejectButton.addEventListener("click", function () {
-            openStaffDialog(row);
-            decisionReason.focus();
-        });
-
-        actions.appendChild(approveButton);
-        actions.appendChild(rejectButton);
-    }
-}
-
-
-/* ---------- Staff request dialog ---------- */
-
-/* Abrir o pedido em modo View ou Review */
-function openStaffDialog(row) {
-    selectedRow = row;
-
-    const name = row.querySelector(".staff-user strong").textContent;
-    const names = name.split(" ");
-
-    dialogName.textContent = name;
-    dialogRequestId.textContent = "Request " + row.dataset.requestId;
-    dialogUsername.textContent = row.dataset.username;
-    dialogEmail.textContent = getRowEmail(row);
-    dialogNif.textContent = row.dataset.nif;
-    dialogDate.textContent = row.children[2].textContent.trim();
-
-    dialogAvatar.textContent =
-        names[0].charAt(0) +
-        names[names.length - 1].charAt(0);
-
-    decisionReason.value = "";
-    decisionError.textContent = "";
-
-    updateDialog();
-    staffDialog.showModal();
-}
-
-/* Atualizar o modal de acordo com o estado atual */
-function updateDialog() {
-    const status = selectedRow.dataset.status;
-
-    updateDialogStatusBadge(status);
-
-    if (status === "pending") {
-        dialogTitle.textContent = "Staff Access Request";
-        decisionMessage.textContent =
-            "Review the account information and justify the decision before approving or rejecting this Staff request.";
-
-        dialogApprove.disabled = false;
-        dialogReject.disabled = false;
-
-    } else if (status === "approved") {
-        dialogTitle.textContent = "Review Decision";
-        decisionMessage.textContent =
-            "This request is currently approved. A new justification is required to change the decision.";
-
-        dialogApprove.disabled = true;
-        dialogReject.disabled = false;
-
-    } else {
-        dialogTitle.textContent = "Review Decision";
-        decisionMessage.textContent =
-            "This request is currently rejected. A new justification is required to change the decision.";
-
-        dialogApprove.disabled = false;
-        dialogReject.disabled = true;
-    }
-
-    renderDecisionHistory();
-}
-
-/* Atualizar a badge apresentada no modal */
-function updateDialogStatusBadge(status) {
-    dialogStatus.className = "badge";
-
-    if (status === "pending") {
-        dialogStatus.classList.add("badge-warning");
-        dialogStatus.textContent = "Pending";
-    } else if (status === "approved") {
-        dialogStatus.classList.add("badge-success");
-        dialogStatus.textContent = "Approved";
-    } else {
-        dialogStatus.classList.add("badge-danger");
-        dialogStatus.textContent = "Rejected";
-    }
-}
-
-
-/* ---------- Decision history ---------- */
-
-/* Mostrar todas as decisões anteriores */
-function renderDecisionHistory() {
-    const decisions = getStoredDecisions();
-    const requestId = getRequestKey(selectedRow);
-    const requestData = normalizeDecisionData(decisions[requestId]);
-
-    historyList.innerHTML = "";
-
-    if (!requestData || requestData.history.length === 0) {
+        historyList.replaceChildren();
         decisionHistory.hidden = true;
-        return;
+
+        if (!user) return;
+
+        try {
+
+            const history = await approvalRequest(
+                "api/account_approvals.php?user_id=" +
+                encodeURIComponent(user.user_id)
+            );
+
+            if (selectedStaff !== user ||
+                version !== historyVersion) {
+
+                return;
+            }
+
+            if (history.length === 0) return;
+
+            history.forEach(entry => {
+
+                const article =
+                    document.createElement("article");
+
+                article.className =
+                    "history-entry " + entry.decision;
+
+                article.innerHTML = `
+                    <div class="history-top">
+                        <span class="history-change"></span>
+                        <span class="history-date"></span>
+                    </div>
+
+                    <p>
+                        <strong>Decided by:</strong>
+                        <span class="history-reviewer"></span>
+                    </p>
+
+                    <p>
+                        <strong>Justification:</strong>
+                        <span class="history-reason"></span>
+                    </p>
+
+                    <p>
+                        <strong>Consequence:</strong>
+                        <span class="history-consequence"></span>
+                    </p>
+                `;
+
+                article.querySelector(".history-change")
+                    .textContent =
+                    capitalize(
+                        displayStatus(entry.previous_status)
+                    ) +
+                    " → " +
+                    capitalize(entry.decision);
+
+                article.querySelector(".history-date")
+                    .textContent = entry.decided_at;
+
+                article.querySelector(".history-reviewer")
+                    .textContent = entry.decided_by_name;
+
+                article.querySelector(".history-reason")
+                    .textContent = entry.justification || "";
+
+                article.querySelector(".history-consequence")
+                    .textContent =
+                    entry.decision === "approved"
+                        ? "Staff access granted to Courier Approvals, Vehicle Approvals and Document Alerts."
+                        : "Staff Panel access denied. Login is blocked.";
+
+                historyList.appendChild(article);
+            });
+
+            decisionHistory.hidden = false;
+
+        } catch (error) {
+
+            if (selectedStaff !== user ||
+                version !== historyVersion) {
+
+                return;
+            }
+
+            const message = document.createElement("p");
+
+            message.textContent = error.message;
+
+            historyList.appendChild(message);
+            decisionHistory.hidden = false;
+        }
     }
 
-    const reversedHistory = [...requestData.history].reverse();
 
-    reversedHistory.forEach(function (entry) {
-        const historyEntry = document.createElement("article");
+    /* ---------- Process account decisions ---------- */
 
-        historyEntry.className =
-            "history-entry " + entry.decision;
+    async function confirmDecision(newStatus) {
 
-        const previousLabel =
-            capitalizeStatus(entry.previousStatus);
+        if (!selectedStaff || decisionInProgress) {
 
-        const decisionLabel =
-            capitalizeStatus(entry.decision);
+            return;
+        }
 
-        historyEntry.innerHTML = `
-            <div class="history-top">
-                <span class="history-change">
-                    ${previousLabel} → ${decisionLabel}
-                </span>
+        const user = selectedStaff;
 
-                <span class="history-date">
-                    ${entry.date}
-                </span>
-            </div>
+        const justification =
+            decisionReason.value.trim();
 
-            <p>
-                <strong>Decided by:</strong>
-                ${entry.decidedBy}
-            </p>
+        if (!justification || justification.length > 500) {
 
-            <p>
-                <strong>Justification:</strong>
-                ${entry.justification}
-            </p>
+            decisionError.textContent =
+                "A justification between 1 and 500 characters is required.";
 
-            <p>
-                <strong>Consequence:</strong>
-                ${entry.consequence}
-            </p>
-        `;
+            decisionReason.classList.add("invalid");
+            decisionReason.focus();
 
-        historyList.appendChild(historyEntry);
-    });
+            return;
+        }
 
-    decisionHistory.hidden = false;
-}
+        decisionError.textContent = "";
+        decisionReason.classList.remove("invalid");
 
-function capitalizeStatus(status) {
-    return status.charAt(0).toUpperCase() + status.slice(1);
-}
-
-/* Consequência associada a cada decisão */
-function getAccessConsequence(status) {
-    if (status === "approved") {
-        return "Staff access granted to Courier Approvals, Vehicle Approvals and Document Alerts.";
-    }
-
-    return "No Staff Panel access granted.";
-}
-
-
-/* ---------- Decision ---------- */
-
-/* Validar a justificação e pedir confirmação */
-function confirmDecision(newStatus) {
-    if (!selectedRow) {
-        return;
-    }
-
-    const justification = decisionReason.value.trim();
-
-    if (!justification) {
-        decisionError.textContent =
-            "A justification is required before confirming the decision.";
-
-        decisionReason.classList.add("invalid");
-        decisionReason.focus();
-
-        return;
-    }
-
-    decisionError.textContent = "";
-    decisionReason.classList.remove("invalid");
-
-    const name =
-        selectedRow.querySelector(".staff-user strong").textContent;
-
-    const action =
-        newStatus === "approved"
+        const action = newStatus === "approved"
             ? "approve"
             : "reject";
 
-    const confirmed = confirm(
-        "Are you sure you want to " +
-        action +
-        " the Staff request from " +
-        name +
-        "?"
-    );
+        if (!confirm(
+            `Are you sure you want to ${action} the Staff account of ${user.name}?`
+        )) {
 
-    if (!confirmed) {
-        return;
+            return;
+        }
+
+        decisionInProgress = true;
+
+        dialogApprove.disabled = true;
+        dialogReject.disabled = true;
+        decisionReason.disabled = true;
+
+        try {
+
+            const result = await approvalRequest(
+                "api/account_approvals.php",
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+
+                    body: JSON.stringify({
+                        user_id: user.user_id,
+                        decision: newStatus,
+                        justification: justification,
+                        expected_status: user.account_status
+                    })
+                }
+            );
+
+            // Use the status confirmed by the backend
+
+            user.account_status = result.account_status;
+
+            user.status =
+                displayStatus(result.account_status);
+
+            renderTable();
+
+            decisionReason.value = "";
+
+        } catch (error) {
+
+            if (error.status === 409) {
+
+                staffDialog.close();
+
+                selectedStaff = null;
+
+                await loadStaffAccounts();
+
+                alert(error.message);
+
+            } else {
+
+                decisionError.textContent = error.message;
+            }
+
+        } finally {
+
+            decisionInProgress = false;
+            decisionReason.disabled = false;
+
+            if (selectedStaff && staffDialog.open) {
+
+                updateDialog();
+            }
+        }
     }
 
-    saveDecision(newStatus, justification);
-}
 
-/* Guardar uma nova decisão sem eliminar as anteriores */
-function saveDecision(newStatus, justification) {
-    const decisions = getStoredDecisions();
-    const requestId = getRequestKey(selectedRow);
+    /* ---------- Decision buttons ---------- */
 
-    let requestData =
-        normalizeDecisionData(decisions[requestId]);
+    dialogApprove.addEventListener("click", function () {
 
-    if (!requestData) {
-        requestData = {
-            currentStatus: "pending",
-            history: []
-        };
-    }
+        confirmDecision("approved");
 
-    const previousStatus = requestData.currentStatus;
-
-    const decisionDate = new Date().toLocaleString("en-GB", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit"
     });
 
-    /*
-     * Cada decisão é adicionada ao histórico.
-     * As decisões anteriores nunca são eliminadas.
-     */
-    requestData.history.push({
-        previousStatus: previousStatus,
-        decision: newStatus,
-        decidedBy: currentAdmin,
-        date: decisionDate,
-        justification: justification,
-        consequence: getAccessConsequence(newStatus)
+    dialogReject.addEventListener("click", function () {
+
+        confirmDecision("rejected");
+
     });
 
-    requestData.currentStatus = newStatus;
-    decisions[requestId] = requestData;
+    decisionReason.addEventListener("input", function () {
 
-    saveStoredDecisions(decisions);
-
-    selectedRow.dataset.status = newStatus;
-
-    updateStatusBadge(selectedRow);
-    updateRowActions(selectedRow);
-    updateStatistics();
-    filterRows();
-
-    decisionReason.value = "";
-    decisionReason.classList.remove("invalid");
-
-    /* Manter o modal aberto para mostrar imediatamente o novo registo */
-    updateDialog();
-}
-
-
-/* ---------- Search and filters ---------- */
-
-function filterRows() {
-    const searchValue = staffSearch.value.toLowerCase();
-    const selectedStatus = statusFilter.value;
-
-    staffRows.forEach(function (row) {
-        const rowText =
-            (
-                row.textContent +
-                " " +
-                row.dataset.username +
-                " " +
-                row.dataset.nif +
-                " " +
-                row.dataset.requestId
-            ).toLowerCase();
-
-        const matchesSearch =
-            rowText.includes(searchValue);
-
-        const matchesStatus =
-            selectedStatus === "all" ||
-            row.dataset.status === selectedStatus;
-
-        row.style.display =
-            matchesSearch && matchesStatus
-                ? ""
-                : "none";
-    });
-}
-
-
-/* ---------- Close dialog ---------- */
-
-function closeStaffDialog() {
-    staffDialog.close();
-
-    selectedRow = null;
-    decisionReason.value = "";
-    decisionReason.classList.remove("invalid");
-    decisionError.textContent = "";
-}
-
-
-/* ---------- Event listeners ---------- */
-
-dialogApprove.addEventListener("click", function () {
-    confirmDecision("approved");
-});
-
-dialogReject.addEventListener("click", function () {
-    confirmDecision("rejected");
-});
-
-decisionReason.addEventListener("input", function () {
-    if (decisionReason.value.trim()) {
         decisionError.textContent = "";
         decisionReason.classList.remove("invalid");
+
+    });
+
+
+    /* ---------- Search and filters ---------- */
+
+    staffSearch.addEventListener("input", renderTable);
+
+    statusFilter.addEventListener("change", renderTable);
+
+
+    /* ---------- Close dialog ---------- */
+
+    function closeStaffDialog() {
+
+        if (decisionInProgress) return;
+
+        staffDialog.close();
     }
+
+    closeDialog.addEventListener("click", closeStaffDialog);
+
+    closeDialogButton.addEventListener(
+        "click",
+        closeStaffDialog
+    );
+
+    staffDialog.addEventListener("cancel", function (event) {
+
+        if (decisionInProgress) {
+
+            event.preventDefault();
+        }
+    });
+
+    staffDialog.addEventListener("close", function () {
+
+        if (!staffDialog.open) {
+
+            selectedStaff = null;
+
+            historyVersion++;
+
+            decisionReason.value = "";
+            decisionError.textContent = "";
+            decisionReason.classList.remove("invalid");
+        }
+    });
+
+
+    /* ---------- Initialize page ---------- */
+
+    showTableMessage("Loading staff accounts...");
+
+    loadStaffAccounts();
+
 });
-
-staffSearch.addEventListener("input", filterRows);
-statusFilter.addEventListener("change", filterRows);
-
-closeDialog.addEventListener("click", closeStaffDialog);
-closeDialogButton.addEventListener("click", closeStaffDialog);
-
-
-/* ---------- Initialisation ---------- */
-
-/*
- * Restaurar decisões antes de construir os botões,
- * para apresentar sempre o estado correto.
- */
-restoreDecisions();
-
-staffRows.forEach(function (row) {
-    updateRowActions(row);
-});
-
-updateStatistics();

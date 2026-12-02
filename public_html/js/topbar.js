@@ -66,13 +66,41 @@ function countText(count, singular, plural, verbOne, verbMany) {
 // Staff: counted from accounts.js and vehicles.js when the page
 // loads them, so the numbers match the Staff pages exactly.
 // (3, 3 and 5 are the sample numbers, for pages that don't.)
-function getStaffNotifications() {
-    let couriers = 3;
+
+// Retrieve the real number of pending account approvals
+async function getPendingAccountCount() {
+
+    try {
+
+        const response = await fetch(
+            "api/account_approvals.php",
+            {
+                credentials: "same-origin",
+                cache: "no-store"
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.ok) {
+            throw new Error("Unable to load account approvals.");
+        }
+
+        return result.data.filter(
+            user => user.account_status === "pending"
+        ).length;
+
+    } catch (error) {
+
+        console.error(error);
+        return 0;
+    }
+}
+
+async function getStaffNotifications() {
+    const couriers = await getPendingAccountCount();
     let vehicles = 3;
     let documents = 5;
-    if (typeof getPendingCouriers === "function") {
-        couriers = getPendingCouriers().length;
-    }
     if (typeof getFleet === "function") {
         const fleet = getFleet();
         vehicles = fleet.filter(function (vehicle) {
@@ -115,8 +143,8 @@ fleet.forEach(function (vehicle) {
 }
 
 // Admin: staff registrations waiting (accounts.js), 4 in the sample
-function getAdminNotifications() {
-    const pending = typeof getPendingStaff === "function" ? getPendingStaff().length : 4;
+async function getAdminNotifications() {
+    const pending = await getPendingAccountCount();
     if (pending === 0) {
         return [];
     }
@@ -342,7 +370,7 @@ document.addEventListener("keydown", function (event) {
 /* ---------------------------------------------------------
    5. START: put the bar at the top of the page content
    --------------------------------------------------------- */
-function renderTopbar() {
+async function renderTopbar() {
     const main = document.querySelector(".app-content");
     if (main === null) {
         return;
@@ -351,7 +379,9 @@ function renderTopbar() {
     const role = topbarSettings.role || "";
 
     const bar = createElement("header", "app-topbar");
-    const notificationsMenu = buildNotificationsMenu(getNotifications(role));
+ const notificationsMenu = buildNotificationsMenu(
+    await getNotifications(role)
+);
     const userMenu = buildUserMenu(name, role);
     connectMenu(notificationsMenu);
     connectMenu(userMenu);

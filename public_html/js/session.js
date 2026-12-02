@@ -44,7 +44,8 @@ const PAGE_ROLES = {
     "admin_dashboard.html": "admin",
     "admin-users.html": "admin",
     "admin-staff.html": "admin",
-    "admin_profile.html": "admin"
+    "admin_profile.html": "admin",
+"admin-pricing.html": "admin"
 };
 
 let sessionAccount = null;

@@ -3,3 +3,17 @@ php/dal/config.local.php
 
 # macOS Finder files
 .DS_Store
+
+
+# Each computer's own database settings (see php/dal/Database.php)
+php/dal/config.local.php
+
+# macOS Finder files
+.DS_Store
+
+# Uploaded profile photos
+php/bll/profile_photos/
+# Local payment gateway credentials
+php/bll/payment.config.local.php
+# Local payment gateway credentials
+php/bll/payment.config.local.php

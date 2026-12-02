@@ -1,0 +1,259 @@
+
+/* =========================================================
+   admin-pricing.css - ADMIN PRICING MANAGEMENT
+   Page-specific styles for tariff configuration and history.
+   ========================================================= */
+
+
+/* ---------- Current pricing summary ---------- */
+
+.pricing-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+    margin-bottom: 24px;
+}
+
+.pricing-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 24px;
+    background: #FFFFFF;
+}
+
+.pricing-stat > span {
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.pricing-stat > strong {
+    color: var(--text);
+    font-family: var(--font-title);
+    font-size: clamp(24px, 3vw, 32px);
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.pricing-stat > small {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+
+/* ---------- Main pricing layout ---------- */
+
+.pricing-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 24px;
+    margin-bottom: 24px;
+}
+
+.pricing-card {
+    min-width: 0;
+    padding: 24px;
+    background: #FFFFFF;
+}
+
+.pricing-card h2 {
+    margin-bottom: 6px;
+}
+
+.pricing-card > .text-muted {
+    margin-bottom: 24px;
+}
+
+
+/* ---------- Pricing configuration form ---------- */
+
+#pricingForm .form-group {
+    margin-bottom: 20px;
+}
+
+#pricingForm input {
+    min-height: 44px;
+}
+
+#pricingForm input[readonly] {
+    background: var(--page-soft);
+    color: var(--primary);
+    border-color: var(--border);
+    cursor: default;
+}
+
+#pricingForm small {
+    display: block;
+    margin-top: 6px;
+}
+
+#pricingForm .form-actions {
+    margin-top: 24px;
+}
+
+#pricingForm button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+
+/* ---------- Feedback messages ---------- */
+
+#pricingMessage:empty {
+    display: none;
+}
+
+#pricingMessage:not(:empty) {
+    padding: 12px 14px;
+    margin-top: 16px;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+#pricingMessage.success {
+    background: var(--success-bg);
+    color: var(--success);
+    border: 1px solid var(--success);
+}
+
+#pricingMessage.error {
+    background: var(--danger-bg);
+    color: var(--danger);
+    border: 1px solid var(--danger);
+}
+
+#pricingMessage.info {
+    background: var(--page-soft);
+    color: var(--primary);
+}
+
+
+/* ---------- Official pricing formula ---------- */
+
+.pricing-formula {
+    padding: 24px;
+    background: var(--page-soft);
+    border: 1px solid var(--primary-light);
+    border-radius: var(--radius);
+}
+
+.pricing-formula h3 {
+    color: var(--primary);
+    font-size: 15px;
+    font-weight: 600;
+    margin-bottom: 10px;
+}
+
+.pricing-formula p {
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.8;
+    overflow-wrap: anywhere;
+}
+
+.pricing-formula p:not(:last-child) {
+    padding-bottom: 20px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--primary-light);
+}
+
+.pricing-formula p:last-child {
+    margin-bottom: 0;
+}
+
+.pricing-note {
+    padding: 16px;
+    margin-top: 20px;
+    background: #FFFFFF;
+    border: 1px solid var(--primary-light);
+    border-left: 4px solid var(--primary);
+    border-radius: 8px;
+    color: var(--primary);
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+
+/* ---------- Tariff history ---------- */
+
+.tariff-history {
+    margin-bottom: 24px;
+}
+
+.tariff-history .table-wrap {
+    margin-bottom: 0;
+}
+
+.tariff-history table {
+    min-width: 760px;
+}
+
+.tariff-history th {
+    white-space: nowrap;
+    background: var(--page-soft);
+    color: var(--primary);
+}
+
+.tariff-history td {
+    padding: 16px 14px;
+    font-size: 14px;
+}
+
+.tariff-history tbody tr:hover {
+    background: #F7FBFF;
+}
+
+.tariff-history td:nth-child(-n+3) {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.tariff-history .badge-archived {
+    background: var(--surface);
+    color: var(--muted);
+}
+
+
+/* ---------- Responsive layout ---------- */
+
+@media (max-width: 1050px) {
+
+    .pricing-grid {
+        grid-template-columns: 1fr;
+    }
+
+}
+
+@media (max-width: 760px) {
+
+    .pricing-summary {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+
+    .pricing-grid {
+        gap: 16px;
+    }
+
+    .pricing-card,
+    .pricing-stat {
+        padding: 18px;
+    }
+
+    .pricing-formula {
+        padding: 16px;
+    }
+
+    #pricingForm .form-actions {
+        flex-wrap: wrap;
+    }
+
+    #pricingForm .form-actions .btn {
+        flex: 1;
+    }
+
+}

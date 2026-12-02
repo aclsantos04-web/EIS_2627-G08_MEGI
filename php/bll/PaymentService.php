@@ -1,0 +1,513 @@
+
+<?php
+
+/*
+ * PaymentService
+ *
+ * Handles initial order payments and RTO adjustment payments.
+ * Payment amounts and confirmations are validated server-side.
+ */
+
+require_once __DIR__ . '/../dal/Database.php';
+require_once __DIR__ . '/../dal/PaymentDAO.php';
+require_once __DIR__ . '/MockGatewayService.php';
+
+class PaymentService
+{
+    private PDO $db;
+    private PaymentDAO $paymentDAO;
+
+    public function __construct()
+    {
+        $this->db = Database::getConnection();
+        $this->paymentDAO = new PaymentDAO();
+    }
+
+    // Initialize a payment for an existing order
+
+    public function startPayment(
+        int $clientId,
+        int $orderId,
+        string $purpose = 'order'
+    ): array {
+
+        if (!in_array(
+            $purpose,
+            ['order', 'rto_adjustment'],
+            true
+        )) {
+            throw new InvalidArgumentException(
+                'Invalid payment purpose.',
+                422
+            );
+        }
+
+        $this->db->beginTransaction();
+
+        try {
+
+            $order = $this->getOwnedOrder(
+                $clientId,
+                $orderId
+            );
+
+            $payments =
+                $this->paymentDAO
+                ->getByOrderAndPurposeForUpdate(
+                    $orderId,
+                    $purpose
+                );
+
+            // Prevent duplicate successful payments
+
+            foreach ($payments as $payment) {
+
+                if ($payment['status'] === 'succeeded') {
+
+                    $result = $this->buildResult(
+                        $payment,
+                        $order
+                    );
+
+                    $this->db->commit();
+
+                    return $result;
+                }
+            }
+
+            // Validate order status and payment amount
+
+            $amount = $this->getPayableAmount(
+                $order,
+                $purpose
+            );
+
+            $gateway = new MockGatewayService();
+
+            $pendingPayment = null;
+
+            // Reuse an existing pending payment
+
+            foreach ($payments as $payment) {
+
+                if ($payment['status'] !== 'pending') {
+                    continue;
+                }
+
+                if (!empty($payment['gateway_reference'])) {
+
+                    $remote = $gateway->getPayment(
+                        $payment['gateway_reference']
+                    );
+
+                    $result = $this->applyGatewayStatus(
+                        $payment,
+                        $order,
+                        $remote
+                    );
+
+                    if ($result['status'] !== 'failed') {
+
+                        $this->db->commit();
+
+                        return $result;
+                    }
+
+                } else {
+
+                    $pendingPayment = $payment;
+                }
+            }
+
+            // Create a local payment record if required
+
+            if ($pendingPayment !== null) {
+
+                if ((string) $pendingPayment['amount']
+                    !== $amount) {
+
+                    throw new DomainException(
+                        'The pending payment amount does not match.',
+                        409
+                    );
+                }
+
+                $paymentId =
+                    (int) $pendingPayment['payment_id'];
+
+            } else {
+
+                $paymentId = $this->paymentDAO->create(
+                    $orderId,
+                    $purpose,
+                    $amount
+                );
+            }
+
+            $description = $purpose === 'order'
+                ? 'CMS Order #' . $orderId
+                : 'CMS RTO Adjustment #' . $orderId;
+
+            // Initialize the external payment
+
+            $remote = $gateway->createPayment(
+                $amount,
+                $description
+            );
+
+            $gatewayReference = (string) $remote['id'];
+
+            if (!$this->paymentDAO->setGatewayReference(
+                $paymentId,
+                $gatewayReference
+            )) {
+
+                throw new RuntimeException(
+                    'Unable to save the payment reference.'
+                );
+            }
+
+            $payment =
+                $this->paymentDAO->getByIdForUpdate(
+                    $paymentId
+                );
+
+            $result = $this->applyGatewayStatus(
+                $payment,
+                $order,
+                $remote
+            );
+
+            $this->db->commit();
+
+            return $result;
+
+        } catch (Throwable $e) {
+
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+
+            throw $e;
+        }
+    }
+
+
+    // Verify a payment directly with MockGateway
+
+    public function verifyPayment(
+        int $clientId,
+        int $paymentId
+    ): array {
+
+        $payment = $this->paymentDAO->getById(
+            $paymentId
+        );
+
+        if ($payment === null) {
+
+            throw new DomainException(
+                'Payment not found.',
+                404
+            );
+        }
+
+        $this->db->beginTransaction();
+
+        try {
+
+            $order = $this->getOwnedOrder(
+                $clientId,
+                (int) $payment['order_id']
+            );
+
+            $payment =
+                $this->paymentDAO->getByIdForUpdate(
+                    $paymentId
+                );
+
+            if ($payment['status'] !== 'pending') {
+
+                $result = $this->buildResult(
+                    $payment,
+                    $order
+                );
+
+                $this->db->commit();
+
+                return $result;
+            }
+
+            if (empty($payment['gateway_reference'])) {
+
+                throw new DomainException(
+                    'Payment has not been initialized.',
+                    409
+                );
+            }
+
+            $gateway = new MockGatewayService();
+
+            $remote = $gateway->getPayment(
+                $payment['gateway_reference']
+            );
+
+            $result = $this->applyGatewayStatus(
+                $payment,
+                $order,
+                $remote
+            );
+
+            $this->db->commit();
+
+            return $result;
+
+        } catch (Throwable $e) {
+
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+
+            throw $e;
+        }
+    }
+
+
+    // Validate order ownership
+
+    private function getOwnedOrder(
+        int $clientId,
+        int $orderId
+    ): array {
+
+        $order = $this->paymentDAO->getOrderForUpdate(
+            $orderId
+        );
+
+        if (
+            $order === null ||
+            (int) $order['client_id'] !== $clientId
+        ) {
+
+            throw new DomainException(
+                'Order not found.',
+                404
+            );
+        }
+
+        return $order;
+    }
+
+
+    // Determine the amount using database values
+
+    private function getPayableAmount(
+        array $order,
+        string $purpose
+    ): string {
+
+        if ($purpose === 'order') {
+
+            if ($order['status'] !== 'pending_payment') {
+
+                throw new DomainException(
+                    'This order is not awaiting payment.',
+                    409
+                );
+            }
+
+            $amount = $order['price'];
+
+        } else {
+
+            if ($order['status'] !== 'rto_hold') {
+
+                throw new DomainException(
+                    'This order is not awaiting an RTO payment.',
+                    409
+                );
+            }
+
+            $amount = $order['rto_extra_fee'];
+        }
+
+        if (!is_numeric($amount) || (float) $amount <= 0) {
+
+            throw new DomainException(
+                'Invalid payable amount.',
+                422
+            );
+        }
+
+        return number_format(
+            (float) $amount,
+            2,
+            '.',
+            ''
+        );
+    }
+
+
+    // Validate and apply the external payment status
+
+    private function applyGatewayStatus(
+        array $payment,
+        array $order,
+        array $remote
+    ): array {
+
+        $paymentId = (int) $payment['payment_id'];
+
+        $remoteReference = (string) ($remote['id'] ?? '');
+
+        if (
+            $remoteReference !==
+            (string) $payment['gateway_reference']
+        ) {
+
+            throw new RuntimeException(
+                'Payment reference mismatch.'
+            );
+        }
+
+        $remoteAmount = $remote['amount']['value'] ?? null;
+        $remoteCurrency =
+            $remote['amount']['currency'] ?? null;
+
+        if (
+            !is_numeric($remoteAmount) ||
+            number_format(
+                (float) $remoteAmount,
+                2,
+                '.',
+                ''
+            ) !== (string) $payment['amount'] ||
+            $remoteCurrency !== 'EUR'
+        ) {
+
+            throw new RuntimeException(
+                'Payment amount or currency mismatch.'
+            );
+        }
+
+        $remoteStatus = strtolower(
+            (string) ($remote['status'] ?? '')
+        );
+
+        if ($remoteStatus === 'paid') {
+
+            // Confirm the payment only once
+
+            if (!$this->paymentDAO->markSucceeded(
+                $paymentId
+            )) {
+
+                throw new RuntimeException(
+                    'Unable to confirm payment.'
+                );
+            }
+
+            // Initial payment releases the order
+
+            if (
+                $payment['purpose'] === 'order' &&
+                $order['status'] === 'pending_payment'
+            ) {
+
+                if (!$this->paymentDAO->markOrderPaid(
+                    (int) $order['order_id']
+                )) {
+
+                    throw new RuntimeException(
+                        'Unable to update order status.'
+                    );
+                }
+
+                $order['status'] = 'paid';
+            }
+
+            // RTO settlement is recorded separately.
+            // Operational release is handled by WP4.
+
+        } elseif (in_array(
+            $remoteStatus,
+            ['failed', 'canceled', 'cancelled', 'expired'],
+            true
+        )) {
+
+            $this->paymentDAO->markFailed($paymentId);
+        }
+
+        $payment = $this->paymentDAO->getById(
+            $paymentId
+        );
+
+        
+        $checkoutUrl = null;
+
+        if ($payment['status'] === 'pending') {
+
+            $url = $remote['_links']['checkout']['href']
+                ?? $payment['checkout_url']
+                ?? null;
+
+            if (is_string($url)) {
+
+                $parts = parse_url($url);
+
+                if (
+                    ($parts['scheme'] ?? '') === 'https' &&
+                    ($parts['host'] ?? '') === 'mockgateway.com'
+                ) {
+
+                    $checkoutUrl = $url;
+
+                    $this->paymentDAO->setCheckoutUrl(
+                        $paymentId,
+                        $checkoutUrl
+                    );
+                }
+            }
+        }
+
+
+        return $this->buildResult(
+            $payment,
+            $order,
+            $checkoutUrl
+        );
+    }
+
+
+    // Prepare the payment response for the frontend
+
+    private function buildResult(
+        array $payment,
+        array $order,
+        ?string $checkoutUrl = null
+    ): array {
+
+        return [
+            'payment_id' => (int) $payment['payment_id'],
+            'order_id' => (int) $payment['order_id'],
+            'purpose' => $payment['purpose'],
+            'amount' => $payment['amount'],
+            'currency' => 'EUR',
+            'status' => $payment['status'],
+            'order_status' => $order['status'],
+            'checkout_url' => $checkoutUrl,
+            'paid_at' => $payment['paid_at']
+        ];
+    }
+    
+    // List outstanding payments for the authenticated client
+
+    public function getPendingPayments(int $clientId): array
+    {
+        return $this->paymentDAO->getPendingPayments(
+            $clientId
+        );
+    }
+
+}
+

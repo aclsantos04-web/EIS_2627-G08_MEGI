@@ -26,12 +26,55 @@ let selectedUser = null;
 /* Approved users, with their latest details.
    getAllAccounts() (accounts.js) already includes every change made
    on a Profile page or here, because both save to the same place. */
+
+let adminUsers = [];
+
 function getUsers() {
-    return getAllAccounts()
-        .filter(function (account) {
-            return getAccountStatus(account) === "approved";
-        });
+    return adminUsers;
 }
+
+// Retrieves registered users from the backend
+async function loadUsers() {
+
+    try {
+
+        const response = await fetch("api/users.php", {
+            credentials: "same-origin",
+            cache: "no-store"
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.ok) {
+            throw new Error(
+                result.error || "Unable to load users."
+            );
+        }
+
+        adminUsers = result.data.map(function (user) {
+            return {
+                ...user,
+                registered: user.created_at.slice(0, 10)
+            };
+        });
+
+        renderUsers();
+
+    } catch (error) {
+
+        usersTable.replaceChildren();
+
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+
+        cell.colSpan = 5;
+        cell.textContent = error.message;
+
+        row.appendChild(cell);
+        usersTable.appendChild(row);
+    }
+}
+
 
 
 /* Obter iniciais do nome */
@@ -128,93 +171,118 @@ function editUser(account) {
 
 
 /* Guardar edição feita no modal */
-userDialogForm.addEventListener(
-    "submit",
-    function (event) {
 
-        event.preventDefault();
+/* ---------- Save user changes ---------- */
 
-        if (!selectedUser) {
-            return;
-        }
+let userSaveInProgress = false;
 
-        clearDialogErrors();
+userDialogForm.addEventListener("submit", async function (event) {
 
-        const trimmedName =
-            userDialogName.value.trim();
+    event.preventDefault();
 
-        const trimmedEmail =
-            userDialogEmail.value.trim();
+    if (!selectedUser ||
+        userDialogSave.hidden ||
+        userSaveInProgress) {
+        return;
+    }
 
-        const emailPattern =
-            /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    clearDialogErrors();
 
-        let isValid = true;
+    const account = selectedUser;
+    const name = userDialogName.value.trim();
+    const email = userDialogEmail.value.trim();
 
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-        if (trimmedName === "") {
-            userDialogName.classList.add("invalid");
+    let isValid = true;
 
-            userNameError.textContent =
-                "Name cannot be empty.";
+    if (name.length < 2 || name.length > 120) {
 
-            isValid = false;
-        }
+        userDialogName.classList.add("invalid");
+        userNameError.textContent =
+            "Please enter a valid full name.";
 
+        isValid = false;
+    }
 
-        if (trimmedEmail === "") {
-            userDialogEmail.classList.add("invalid");
+    if (!emailPattern.test(email) || email.length > 120) {
 
-            userEmailError.textContent =
-                "Email cannot be empty.";
+        userDialogEmail.classList.add("invalid");
+        userEmailError.textContent =
+            "Please enter a valid email address.";
 
-            isValid = false;
+        isValid = false;
+    }
 
-        } else if (!emailPattern.test(trimmedEmail)) {
+    if (!isValid) {
+        userDialogForm.querySelector(".invalid").focus();
+        return;
+    }
 
-            userDialogEmail.classList.add("invalid");
+    userSaveInProgress = true;
+    userDialogSave.disabled = true;
 
-            userEmailError.textContent =
-                "Please enter a valid email address.";
+    try {
 
-            isValid = false;
-        }
-
-        // Emails must be unique: users can log in with them (accounts.js)
-        else if (emailTakenByOther(trimmedEmail, selectedUser.username)) {
-
-            userDialogEmail.classList.add("invalid");
-
-            userEmailError.textContent =
-                "This email is already used by another account.";
-
-            isValid = false;
-        }
-
-
-        if (!isValid) {
-            userDialogForm
-                .querySelector(".invalid")
-                .focus();
-
-            return;
-        }
-
-
-        // Saved where the Profile pages save too (accounts.js), so the
-        // user sees the change on their own profile and top bar
-        saveProfileChanges(selectedUser.username, {
-            fullName: trimmedName,
-            email: trimmedEmail
+        const response = await fetch("api/users.php", {
+            method: "PUT",
+            credentials: "same-origin",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                user_id: account.user_id,
+                name: name,
+                email: email
+            })
         });
 
-        userDialog.close();
+        const result = await response.json();
 
-        selectedUser = null;
+        if (response.status === 409) {
 
-        renderUsers();
+            if (selectedUser === account) {
+                userDialogEmail.classList.add("invalid");
+                userEmailError.textContent = result.error;
+            } else {
+                alert(result.error);
+            }
+
+            return;
+        }
+
+        if (!response.ok || !result.ok) {
+            throw new Error(
+                result.error || "Unable to update user."
+            );
+        }
+
+        if (selectedUser === account) {
+            userDialog.close();
+        }
+
+        // Refresh the topbar if the admin edited their own account
+        const currentUser = getSessionAccount();
+
+        if (currentUser &&
+            Number(currentUser.user_id) === Number(account.user_id)) {
+
+            window.location.reload();
+            return;
+        }
+
+        await loadUsers();
+
+    } catch (error) {
+
+        alert(error.message);
+
+    } finally {
+
+        userSaveInProgress = false;
+        userDialogSave.disabled = false;
     }
-);
+});
 
 
 /* Fechar modal */
@@ -422,5 +490,5 @@ typeFilter.addEventListener(
 );
 
 
-/* Carregar tabela */
-renderUsers();
+/* ---------- Load registered users ---------- */
+loadUsers();

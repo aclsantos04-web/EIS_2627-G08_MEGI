@@ -52,6 +52,34 @@
         <main class="app-content orders-content">
 
             <h1>My Orders</h1>
+            
+<section id="pendingPaymentsSection" hidden>
+
+    <h2>Pending Payments</h2>
+
+    <p id="paymentMessage" role="status" aria-live="polite"></p>
+
+    <div class="table-wrap">
+
+        <table class="orders-table">
+
+            <thead>
+                <tr>
+                    <th>Order</th>
+                    <th>Payment Type</th>
+                    <th>Amount</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+
+            <tbody id="pendingPaymentRows"></tbody>
+
+        </table>
+
+    </div>
+
+</section>
+
 
             <!-- "View" is a link to the details page. ?order=1001 tells that
                  page which order to show (read by js/client_orders.js). -->
@@ -87,7 +115,9 @@
 
 <!-- Top bar (notifications + user menu), built by js/topbar.js -->
 <script src="js/orders.js"></script>
+<script src="js/payments.js"></script>
 <script src="js/my-orders.js"></script>
+<script src="js/payment-panel.js"></script>
 
 <script src="js/topbar.js"
         data-name="Marta Ferreira"

@@ -1,0 +1,322 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>CMS - Pricing Management</title>
+
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/admin-pricing.css">
+
+    <script src="js/session.js"></script>
+</head>
+
+<body>
+
+<div class="app-layout">
+
+    <!-- Admin sidebar -->
+
+    <nav class="sidebar" aria-label="Admin menu">
+
+        <a href="cms-home.html"
+           class="sidebar-logo"
+           aria-label="CMS - go to homepage">
+
+            <svg viewBox="0 0 64 40" aria-hidden="true">
+                <rect x="2" y="4" width="34" height="24"
+                      fill="currentColor"/>
+
+                <path d="M38 12h12l10 10v6H38z"
+                      fill="currentColor"/>
+
+                <circle cx="14" cy="32" r="5"
+                        fill="#fff"
+                        stroke="currentColor"
+                        stroke-width="3"/>
+
+                <circle cx="48" cy="32" r="5"
+                        fill="#fff"
+                        stroke="currentColor"
+                        stroke-width="3"/>
+            </svg>
+
+            CMS
+        </a>
+
+        <div class="sidebar-role">
+            <span class="role-icon" aria-hidden="true">💼</span>
+            Admin Panel
+        </div>
+
+        <a href="admin-staff.html">
+            <i class="ti ti-user-check" aria-hidden="true"></i>
+            Staff Approvals
+        </a>
+
+        <a href="admin-users.html">
+            <i class="ti ti-users" aria-hidden="true"></i>
+            Users
+        </a>
+
+        <a href="admin_dashboard.html">
+            <i class="ti ti-layout-dashboard" aria-hidden="true"></i>
+            Dashboard
+        </a>
+
+        <a href="admin-pricing.html" class="active"
+           aria-current="page">
+            <i class="ti ti-currency-euro" aria-hidden="true"></i>
+            Pricing
+        </a>
+
+        <a href="admin_profile.html">
+            <i class="ti ti-user" aria-hidden="true"></i>
+            Profile
+        </a>
+
+        <a href="login.html" class="logout">
+            <i class="ti ti-logout" aria-hidden="true"></i>
+            Log out
+        </a>
+
+    </nav>
+
+
+    <!-- Main content -->
+
+    <main class="app-content">
+
+        <div class="page-header">
+            <div>
+                <h1>Pricing Management</h1>
+
+                <p class="text-muted">
+                    Configure and manage official CMS delivery rates.
+                </p>
+            </div>
+        </div>
+
+
+        <!-- Current tariff -->
+
+        <section class="pricing-summary">
+
+            <div class="card pricing-stat">
+                <span>Base Fee</span>
+                <strong id="currentBaseFee">—</strong>
+                <small>Per delivery</small>
+            </div>
+
+            <div class="card pricing-stat">
+                <span>Distance Rate</span>
+                <strong id="currentRateKm">—</strong>
+                <small>Per kilometre</small>
+            </div>
+
+            <div class="card pricing-stat">
+                <span>Weight Rate</span>
+                <strong id="currentRateKg">—</strong>
+                <small>Per kilogram</small>
+            </div>
+
+        </section>
+
+
+        <div class="pricing-grid">
+
+            <!-- Tariff configuration -->
+
+            <section class="card pricing-card">
+
+                <h2>Configure Pricing</h2>
+
+                <p class="text-muted">
+                    Updated rates will apply to new orders.
+                </p>
+
+                <form id="pricingForm" method="post">
+
+                    <div class="form-group">
+                        <label for="baseFee">
+                            Base Fee (€)
+                        </label>
+
+                        <input type="number"
+                               id="baseFee"
+                               min="0"
+                               max="999999.99"
+                               step="0.01"
+                               required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="rateKm">
+                            Rate per Kilometre (€/km)
+                        </label>
+
+                        <input type="number"
+                               id="rateKm"
+                               min="0"
+                               max="999999.99"
+                               step="0.01"
+                               required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="rateKg">
+                            Rate per Kilogram (€/kg)
+                        </label>
+
+                        <input type="number"
+                               id="rateKg"
+                               min="0"
+                               max="999999.99"
+                               step="0.01"
+                               required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="volumetricFactor">
+                            Volumetric Factor (kg/m³)
+                        </label>
+
+                        <input type="number"
+                               id="volumetricFactor"
+                               value="200"
+                               readonly>
+
+                        <small class="text-muted">
+                            Fixed according to the official pricing model.
+                        </small>
+                    </div>
+
+                    <p id="pricingMessage"
+                       role="status"
+                       aria-live="polite"></p>
+
+                    <div class="form-actions">
+
+                        <button type="button"
+                                id="resetPricing"
+                                class="btn btn-outline"
+                                disabled>
+                            Reset
+                        </button>
+
+                        <button type="submit"
+                                id="savePricing"
+                                class="btn btn-primary"
+                                disabled>
+                            Save Pricing
+                        </button>
+
+                    </div>
+
+                </form>
+
+            </section>
+
+
+            <!-- Pricing formula -->
+
+            <section class="card pricing-card">
+
+                <h2>Pricing Formula</h2>
+
+                <p class="text-muted">
+                    Official CMS delivery pricing model.
+                </p>
+
+                <div class="pricing-formula">
+
+                    <h3>Volumetric Weight</h3>
+
+                    <p>
+                        Volume (m³) × 200
+                    </p>
+
+                    <h3>Chargeable Weight</h3>
+
+                    <p>
+                        Max(Actual Weight, Volumetric Weight)
+                    </p>
+
+                    <h3>Final Price</h3>
+
+                    <p>
+                        Base Fee + Distance × Rate per km
+                        + Chargeable Weight × Rate per kg
+                    </p>
+
+                </div>
+
+                <div class="pricing-note">
+                    Existing orders retain their original tariff.
+                    Pricing changes apply only to new orders.
+                </div>
+
+            </section>
+
+        </div>
+
+
+        <!-- Tariff history -->
+
+        <section class="card pricing-card tariff-history">
+
+            <h2>Tariff History</h2>
+
+            <p class="text-muted">
+                Review current and previous pricing configurations.
+            </p>
+
+            <div class="table-wrap">
+
+                <table>
+
+                    <thead>
+                        <tr>
+                            <th>Base Fee</th>
+                            <th>Rate/km</th>
+                            <th>Rate/kg</th>
+                            <th>Valid From</th>
+                            <th>Valid To</th>
+                            <th>Updated By</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="tariffHistoryBody">
+
+                        <tr>
+                            <td colspan="7">
+                                Loading tariff history...
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </section>
+
+    </main>
+
+</div>
+
+<script src="js/admin-pricing.js"></script>
+
+<script
+    src="js/topbar.js"
+    data-role="Admin"
+    data-profile="admin_profile.html">
+</script>
+
+</body>
+</html>

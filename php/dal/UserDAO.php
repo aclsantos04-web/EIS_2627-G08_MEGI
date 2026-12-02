@@ -177,5 +177,114 @@ class UserDAO
     }
 
 
+// Retrieves users without exposing password hashes
+public function getAllUsers(?string $role = null): array
+{
+    $sql = "
+        SELECT
+            user_id,
+            username,
+            name,
+            email,
+            phone,
+            nif,
+            role,
+            account_status,
+            created_at
+        FROM `user`
+    ";
+
+    $params = [];
+
+    if ($role !== null) {
+        $sql .= " WHERE role = ?";
+        $params[] = $role;
+    }
+
+    $sql .= " ORDER BY created_at DESC, user_id DESC";
+
+    $stmt = $this->db->prepare($sql);
+    $stmt->execute($params);
+
+    return $stmt->fetchAll();
+}
+
+
+// Retrieves and locks an account during a decision
+public function getByIdForUpdate(int $userId): ?array
+{
+    $sql = "
+        SELECT
+            user_id,
+            username,
+            name,
+            email,
+            phone,
+            nif,
+            role,
+            account_status,
+            created_at
+        FROM `user`
+        WHERE user_id = ?
+        FOR UPDATE
+    ";
+
+    $stmt = $this->db->prepare($sql);
+    $stmt->execute([$userId]);
+
+    $user = $stmt->fetch();
+
+    return $user ?: null;
+}
+
+
+// Updates the approval status of a user
+public function updateAccountStatus(
+    int $userId,
+    string $previousStatus,
+    string $newStatus
+): bool {
+
+    $sql = "
+        UPDATE `user`
+        SET account_status = ?
+        WHERE user_id = ?
+          AND account_status = ?
+    ";
+
+    $stmt = $this->db->prepare($sql);
+
+    $stmt->execute([
+        $newStatus,
+        $userId,
+        $previousStatus
+    ]);
+
+    return $stmt->rowCount() === 1;
+}
+
+// Updates user details through the admin panel
+public function updateUserDetails(
+    int $userId,
+    string $name,
+    string $email
+): void {
+
+    $sql = "
+        UPDATE `user`
+        SET name = ?,
+            email = ?
+        WHERE user_id = ?
+    ";
+
+    $stmt = $this->db->prepare($sql);
+
+    $stmt->execute([
+        $name,
+        $email,
+        $userId
+    ]);
+}
+
 }
 
