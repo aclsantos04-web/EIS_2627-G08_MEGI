@@ -23,6 +23,7 @@ DELETE FROM tariff;
 DELETE FROM delivery_type;
 DELETE FROM alert;
 DELETE FROM vehicle_document;
+DELETE FROM vehicle_decision;
 DELETE FROM vehicle;
 DELETE FROM vehicle_type;
 DELETE FROM account_decision;
@@ -41,6 +42,7 @@ ALTER TABLE tariff AUTO_INCREMENT = 1;
 ALTER TABLE delivery_type AUTO_INCREMENT = 1;
 ALTER TABLE alert AUTO_INCREMENT = 1;
 ALTER TABLE vehicle_document AUTO_INCREMENT = 1;
+ALTER TABLE vehicle_decision AUTO_INCREMENT = 1;
 ALTER TABLE vehicle AUTO_INCREMENT = 1;
 ALTER TABLE vehicle_type AUTO_INCREMENT = 1;
 ALTER TABLE account_decision AUTO_INCREMENT = 1;
@@ -95,6 +97,14 @@ INSERT INTO vehicle (vehicle_id, courier_id, type_id, license_plate, model, max_
   (4, 6, 3, '12-AB-34', 'Peugeot Partner', 700.000, 4.0000, 'approved', 2, NOW() - INTERVAL 126720 MINUTE, NOW() - INTERVAL 128160 MINUTE),
   (5, 7, 2, '98-ZZ-11', 'Yamaha NMAX', 30.000, 0.1500, 'pending', NULL, NULL, NOW() - INTERVAL 1440 MINUTE),
   (6, 6, 4, '77-TR-22', 'Mercedes Atego', 3000.000, 18.0000, 'disapproved', 2, NOW() - INTERVAL 7200 MINUTE, NOW() - INTERVAL 57600 MINUTE);
+
+INSERT INTO vehicle_decision (vehicle_id, decided_by, previous_status, decision, justification, decided_at) VALUES
+  (1, 2, 'pending', 'approved', 'Insurance and inspection verified', NOW() - INTERVAL 141120 MINUTE),
+  (2, 2, 'pending', 'approved', 'Insurance and inspection verified', NOW() - INTERVAL 86400 MINUTE),
+  (3, 2, 'pending', 'approved', 'Insurance and inspection verified', NOW() - INTERVAL 133920 MINUTE),
+  (4, 2, 'pending', 'approved', 'Insurance and inspection verified', NOW() - INTERVAL 126720 MINUTE),
+  (6, 2, 'pending', 'approved', 'Insurance and inspection verified', NOW() - INTERVAL 56160 MINUTE),
+  (6, 2, 'approved', 'disapproved', 'Periodic inspection expired', NOW() - INTERVAL 7200 MINUTE);
 
 INSERT INTO vehicle_document (document_id, vehicle_id, doc_type, file_path, expiry_date, uploaded_at, review_status, reviewed_by, reviewed_at) VALUES
   (1, 1, 'insurance', 'uploads/documents/vehicle1_insurance_1.pdf', CURDATE() + INTERVAL 200 DAY, NOW() - INTERVAL 141120 MINUTE, 'validated', 2, NOW() - INTERVAL 139680 MINUTE),

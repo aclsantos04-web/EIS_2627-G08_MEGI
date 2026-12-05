@@ -19,7 +19,7 @@ SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 DROP TABLE IF EXISTS proof_of_delivery, dispatch_proposal, route_stop, route,
                      payment, order_line, orders, product, category,
-                     tariff, delivery_type, alert, vehicle_document, vehicle,
+                     tariff, delivery_type, alert, vehicle_document, vehicle_decision, vehicle,
                      vehicle_type, account_decision, `user`;
 SET FOREIGN_KEY_CHECKS = 1;
 
@@ -84,6 +84,20 @@ CREATE TABLE vehicle (
   CONSTRAINT fk_vehicle_courier  FOREIGN KEY (courier_id)  REFERENCES `user`(user_id),
   CONSTRAINT fk_vehicle_type     FOREIGN KEY (type_id)     REFERENCES vehicle_type(type_id),
   CONSTRAINT fk_vehicle_approver FOREIGN KEY (approved_by) REFERENCES `user`(user_id)
+) ENGINE=InnoDB;
+
+-- Staff approval history for vehicles, never deleted (same idea as account_decision).
+-- Also records a vehicle disapproved later, e.g. from the document alerts page.
+CREATE TABLE vehicle_decision (
+  decision_id      INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  vehicle_id       INT UNSIGNED NOT NULL,
+  decided_by       INT UNSIGNED NOT NULL,   -- staff member
+  previous_status  ENUM('pending','approved','disapproved') NOT NULL,
+  decision         ENUM('approved','disapproved') NOT NULL,
+  justification    VARCHAR(500) NOT NULL,
+  decided_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_vdecision_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicle(vehicle_id) ON DELETE CASCADE,
+  CONSTRAINT fk_vdecision_staff   FOREIGN KEY (decided_by) REFERENCES `user`(user_id)
 ) ENGINE=InnoDB;
 
 -- Insurance and inspection documents, with upload history (ER: VehicleDocument, Reviews).
