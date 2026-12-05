@@ -10,28 +10,24 @@ require_once __DIR__ . '/../dal/Database.php';
 require_once __DIR__ . '/../dal/VehicleDAO.php';
 require_once __DIR__ . '/../dal/VehicleDocumentDAO.php';
 require_once __DIR__ . '/../dal/VehicleDecisionDAO.php';
+require_once __DIR__ . '/../dal/AlertDAO.php';
+require_once __DIR__ . '/VehicleDocumentService.php';
 
 class VehicleService
 {
     // Portuguese plate: three pairs of letters/numbers, e.g. AA-12-BC
     private const PLATE_PATTERN = '/^[A-Z0-9]{2}-[A-Z0-9]{2}-[A-Z0-9]{2}$/';
 
-    // Accepted document files: up to 5 MB, PDF or image
-    private const MAX_FILE_BYTES = 5 * 1024 * 1024;
-    private const ALLOWED_FILE_TYPES = [
-        'application/pdf' => 'pdf',
-        'image/jpeg' => 'jpg',
-        'image/png' => 'png'
-    ];
-
     private const STATUSES = ['pending', 'approved', 'disapproved'];
     private const DECISIONS = ['approved', 'disapproved'];
-    private const DOC_TYPES = ['insurance', 'inspection'];
+    private const DOC_TYPES = VehicleDocumentService::DOC_TYPES;
 
     private PDO $db;
     private VehicleDAO $vehicleDAO;
     private VehicleDocumentDAO $documentDAO;
     private VehicleDecisionDAO $decisionDAO;
+    private VehicleDocumentService $documentService;
+    private AlertDAO $alertDAO;
 
     public function __construct()
     {
@@ -39,6 +35,8 @@ class VehicleService
         $this->vehicleDAO = new VehicleDAO();
         $this->documentDAO = new VehicleDocumentDAO();
         $this->decisionDAO = new VehicleDecisionDAO();
+        $this->documentService = new VehicleDocumentService();
+        $this->alertDAO = new AlertDAO();
     }
 
 
@@ -156,11 +154,11 @@ class VehicleService
         // 3. Both documents need a future expiry date and a valid file
         $expiry = [];
         foreach (self::DOC_TYPES as $docType) {
-            $expiry[$docType] = $this->validateFutureDate(
+            $expiry[$docType] = $this->documentService->validateFutureDate(
                 (string) ($data[$docType . '_expiry'] ?? ''),
                 ucfirst($docType) . ' expiry date'
             );
-            $this->validateUploadedFile(
+            $this->documentService->validateFile(
                 $files[$docType . '_file'] ?? null,
                 ucfirst($docType) . ' document'
             );
@@ -190,7 +188,7 @@ class VehicleService
 
             foreach (self::DOC_TYPES as $docType) {
 
-                $path = $this->storeFile(
+                $path = $this->documentService->storeFile(
                     $files[$docType . '_file'],
                     'vehicle' . $vehicleId . '_' . $docType
                 );
@@ -214,7 +212,7 @@ class VehicleService
 
             // Nothing was saved in the database, so remove the files too
             foreach ($savedFiles as $path) {
-                $this->deleteFile($path);
+                $this->documentService->deleteFile($path);
             }
 
             // Two couriers registering the same plate at the same moment
@@ -330,6 +328,15 @@ class VehicleService
                 $justification
             );
 
+            // Tell the courier the outcome and the reason
+            $this->alertDAO->create(
+                (int) $vehicle['courier_id'],
+                null,
+                $decision === 'approved' ? 'updated' : 'reminder',
+                'Your vehicle ' . $vehicle['license_plate'] . ' was '
+                    . $decision . ' by ' . $staff['name'] . ': ' . $justification
+            );
+
             $this->db->commit();
 
         } catch (Throwable $error) {
@@ -373,101 +380,6 @@ class VehicleService
                 . $typeLimit . ' ' . $unit . '.',
                 422
             );
-        }
-    }
-
-
-    // Accepts only a real date (YYYY-MM-DD) after today
-    private function validateFutureDate(string $value, string $label): string
-    {
-        $date = DateTime::createFromFormat('!Y-m-d', $value);
-
-        if ($date === false || $date->format('Y-m-d') !== $value) {
-            throw new InvalidArgumentException(
-                $label . ' is not a valid date.', 422
-            );
-        }
-
-        if ($date <= new DateTime('today')) {
-            throw new InvalidArgumentException(
-                $label . ' must be in the future.', 422
-            );
-        }
-
-        return $value;
-    }
-
-
-    // Checks one uploaded file before anything is saved
-    private function validateUploadedFile(?array $file, string $label): void
-    {
-        if ($file === null || ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
-            throw new InvalidArgumentException($label . ' is required.', 422);
-        }
-
-        if ($file['error'] !== UPLOAD_ERR_OK) {
-            throw new InvalidArgumentException(
-                $label . ' could not be uploaded.', 422
-            );
-        }
-
-        if ($file['size'] > self::MAX_FILE_BYTES) {
-            throw new InvalidArgumentException(
-                $label . ' must be 5 MB or smaller.', 422
-            );
-        }
-
-        // Check the real content, not the file name the browser sent
-        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
-
-        if (!array_key_exists($mime, self::ALLOWED_FILE_TYPES)) {
-            throw new InvalidArgumentException(
-                $label . ' must be a PDF, JPG or PNG file.', 422
-            );
-        }
-    }
-
-
-    /* ========== File storage ========== */
-
-    // Folder where documents are kept: public_html/uploads/documents
-    private function uploadFolder(): string
-    {
-        return dirname(__DIR__, 2) . '/public_html/uploads/documents';
-    }
-
-
-    // Moves an uploaded file into the documents folder under a random name.
-    // Returns the path saved in the database, relative to public_html.
-    private function storeFile(array $file, string $prefix): string
-    {
-        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
-        $extension = self::ALLOWED_FILE_TYPES[$mime];
-
-        // Random part: nobody can guess another courier's file name
-        $fileName = $prefix . '_' . bin2hex(random_bytes(8)) . '.' . $extension;
-
-        $folder = $this->uploadFolder();
-
-        if (!is_dir($folder) && !mkdir($folder, 0775, true)) {
-            throw new RuntimeException('Upload folder is not available.');
-        }
-
-        if (!move_uploaded_file($file['tmp_name'], $folder . '/' . $fileName)) {
-            throw new RuntimeException('Could not save the uploaded file.');
-        }
-
-        return 'uploads/documents/' . $fileName;
-    }
-
-
-    // Removes a stored file (used when saving fails halfway)
-    private function deleteFile(string $relativePath): void
-    {
-        $fullPath = dirname(__DIR__, 2) . '/public_html/' . $relativePath;
-
-        if (is_file($fullPath)) {
-            unlink($fullPath);
         }
     }
 

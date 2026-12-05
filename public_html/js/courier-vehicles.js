@@ -1,27 +1,46 @@
 /* =========================================================
    courier-vehicles.js — LOGIC FOR courier-vehicles.html
-   1. Load the vehicles
+   1. Load the vehicles from the server (fleet-api.js)
    2. Small builders (badge, table cell)
    3. Draw the table
    4. Draw the document warnings
-   5. "Update documents" pop-up: open, check, save
+   5. "Update documents" pop-up: open, check, upload
    ========================================================= */
 
 
 /* ---------------------------------------------------------
-   1. LOAD THE VEHICLES (loadVehicles is in vehicles.js)
+   1. LOAD THE VEHICLES
    --------------------------------------------------------- */
-let vehicles = loadVehicles();
+let vehicles = [];
 
-// Which vehicle the pop-up is editing (its position in the list)
-let selectedVehicleIndex = null;
+// The vehicle the pop-up is updating
+let selectedVehicle = null;
 
-// Text and colour for each approval value
-const APPROVAL_LABELS = {
-    approved: { text: "Approved", type: "success" },
-    pending:  { text: "Pending",  type: "warning" },
-    denied:   { text: "Denied",   type: "danger" }
-};
+async function loadPage() {
+    try {
+        vehicles = await fetchVehicles();                 // fleet-api.js
+        renderPage();
+
+        // The courier is now looking at the documents, so the bell's
+        // document notifications count as read (fleet-api.js)
+        markAllAlertsRead().catch(function () {});
+    } catch (error) {
+        showLoadError(error.message);
+    }
+}
+
+// One row across the table when the vehicles can't be loaded
+function showLoadError(message) {
+    const tbody = document.getElementById("vehicleRows");
+    tbody.replaceChildren();
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 7;
+    cell.className = "text-danger";
+    cell.textContent = "Could not load your vehicles: " + message;
+    row.append(cell);
+    tbody.append(row);
+}
 
 
 /* ---------------------------------------------------------
@@ -55,35 +74,45 @@ function createCell(mainText, secondLine) {
     return cell;
 }
 
-// Expiry cell: the date, then a coloured badge underneath.
-// pendingDate: the date of a new certificate Staff are still
-// reviewing. It is shown, but it doesn't count yet.
-function createExpiryCell(dateText, pendingDate) {
-    const state = getDocumentState(dateText);            // vehicles.js
+// Expiry cell: the date, a coloured badge, and a note when
+// Staff still have to review a document.
+function createExpiryCell(vehicle, docType) {
+    const shown = documentToShow(vehicle, docType);      // fleet-api.js
     const cell = document.createElement("td");
-    cell.append(formatDate(dateText), document.createElement("br"), createBadge(state.label, state.type));
-    if (pendingDate) {
+
+    if (!shown.date) {
+        cell.textContent = "—";
+        return cell;
+    }
+
+    const state = getDocumentState(shown.date);          // vehicles.js
+    cell.append(formatDate(shown.date), document.createElement("br"), createBadge(state.label, state.type));
+
+    const newDate = renewalDate(vehicle, docType);       // fleet-api.js
+    let noteText = null;
+
+    if (shown.underReview) {
+        noteText = "Waiting for Staff review";
+    } else if (newDate) {
+        noteText = "New date " + formatDate(newDate) + " under review";
+    }
+
+    if (noteText) {
         const note = document.createElement("small");
         note.className = "pending-note";
-        note.textContent = "New date " + formatDate(pendingDate) + " under review";
+        note.textContent = noteText;
         cell.append(document.createElement("br"), note);
     }
     return cell;
 }
 
-// The new date waiting for Staff, if this document is being reviewed
-function pendingDateFor(vehicle, documentType) {
-    return vehicle.updatedDocument === documentType ? vehicle.pendingExpiry : null;
-}
-
 
 /* ---------------------------------------------------------
    3. DRAW THE TABLE
-   Runs when the page opens and after every change.
    --------------------------------------------------------- */
 function renderTable() {
     const tbody = document.getElementById("vehicleRows");
-    tbody.innerHTML = "";                                 // remove old rows
+    tbody.replaceChildren();                              // remove old rows
 
     // No vehicles: a friendly message across all 7 columns (validation.js)
     if (vehicles.length === 0) {
@@ -96,31 +125,30 @@ function renderTable() {
         return;
     }
 
-    vehicles.forEach(function (vehicle, index) {
+    vehicles.forEach(function (vehicle) {
         const row = document.createElement("tr");
-        const approval = APPROVAL_LABELS[vehicle.approval];
+        const approval = APPROVAL_BADGES[vehicle.approval_status];   // fleet-api.js
 
         const statusCell = document.createElement("td");
         statusCell.append(createBadge(approval.text, approval.type));
 
-        // "Update documents" button. The click function remembers
-        // "index", so each button opens the pop-up for its own vehicle.
+        // "Update documents" button for this vehicle
         const actionCell = document.createElement("td");
         const button = document.createElement("button");
         button.setAttribute("type", "button");
         button.classList.add("btn", "btn-secondary", "btn-small");
         button.textContent = "Update documents";
         button.addEventListener("click", function () {
-            openDocumentDialog(index);
+            openDocumentDialog(vehicle);
         });
         actionCell.append(button);
 
         row.append(
-            createCell(vehicle.plate, vehicle.model),
-            createCell(vehicle.type),
-            createCell(vehicle.maxWeightKg + " kg", vehicle.maxVolumeM3 + " m³"),
-            createExpiryCell(vehicle.insuranceExpiry, pendingDateFor(vehicle, "insurance")),
-            createExpiryCell(vehicle.inspectionExpiry, pendingDateFor(vehicle, "inspection")),
+            createCell(vehicle.license_plate, vehicle.model),
+            createCell(vehicle.type_name),
+            createCell(vehicle.max_weight_kg + " kg", vehicle.max_vol_m3 + " m³"),
+            createExpiryCell(vehicle, "insurance"),
+            createExpiryCell(vehicle, "inspection"),
             statusCell,
             actionCell
         );
@@ -131,37 +159,40 @@ function renderTable() {
 
 /* ---------------------------------------------------------
    4. DRAW THE DOCUMENT WARNINGS
-   One line for every document that is expired or expires
-   within 3 days. Expired ones are red.
+   One line for every document in force that is expired or
+   expires within 3 days. Expired ones are red.
    --------------------------------------------------------- */
 function renderAlerts() {
     const list = document.getElementById("documentAlertList");
-    list.innerHTML = "";
+    list.replaceChildren();
 
     vehicles.forEach(function (vehicle) {
-        const documents = [
-            { name: "Insurance",  type: "insurance",  date: vehicle.insuranceExpiry },
-            { name: "Inspection", type: "inspection", date: vehicle.inspectionExpiry }
-        ];
+        ["insurance", "inspection"].forEach(function (docType) {
 
-        documents.forEach(function (doc) {
-            const state = getDocumentState(doc.date);
+            const shown = documentToShow(vehicle, docType);
+            if (!shown.date || shown.underReview) {
+                return;                                   // nothing in force yet
+            }
+
+            const state = getDocumentState(shown.date);
             if (state.type === "success") {
                 return;                                   // valid: nothing to say
             }
 
+            const name = docType === "insurance" ? "Insurance" : "Inspection";
             const item = document.createElement("li");
-            if (pendingDateFor(vehicle, doc.type)) {
+
+            if (renewalDate(vehicle, docType)) {
                 // Already uploaded a new one: waiting for Staff
-                item.textContent = doc.name + " for " + vehicle.plate + " " + state.label.toLowerCase() +
-                    " (" + formatDate(doc.date) + "). Your new certificate is waiting for Staff review.";
+                item.textContent = name + " for " + vehicle.license_plate + " " + state.label.toLowerCase() +
+                    " (" + formatDate(shown.date) + "). Your new certificate is waiting for Staff review.";
             } else if (state.type === "danger") {
                 item.classList.add("text-danger");
-                item.textContent = doc.name + " for " + vehicle.plate + " expired on " + formatDate(doc.date) +
+                item.textContent = name + " for " + vehicle.license_plate + " expired on " + formatDate(shown.date) +
                     ". Upload a new certificate or Staff may disapprove this vehicle.";
             } else {
-                item.textContent = doc.name + " for " + vehicle.plate + " " + state.label.toLowerCase() +
-                    " (" + formatDate(doc.date) + "). Upload the renewed certificate.";
+                item.textContent = name + " for " + vehicle.license_plate + " " + state.label.toLowerCase() +
+                    " (" + formatDate(shown.date) + "). Upload the renewed certificate.";
             }
             list.append(item);
         });
@@ -182,21 +213,20 @@ function renderPage() {
    --------------------------------------------------------- */
 const dialog = document.getElementById("documentDialog");
 const documentForm = document.getElementById("documentForm");
+const uploadButton = documentForm.querySelector("button[type='submit']");
 
-function openDocumentDialog(index) {
-    selectedVehicleIndex = index;
-    const vehicle = vehicles[index];
+function openDocumentDialog(vehicle) {
+    selectedVehicle = vehicle;
     document.getElementById("documentDialogVehicle").textContent =
-        vehicle.plate + " · " + vehicle.model + ". Staff will be notified to review the new document.";
+        vehicle.license_plate + " · " + vehicle.model + ". Staff will review the new document.";
     dialog.showModal();                                   // built-in <dialog> method
 }
 
-// Every time the pop-up closes (Cancel, Esc or after saving):
-// empty the form and remove old errors.
+// Every time the pop-up closes: empty the form and remove old errors
 dialog.addEventListener("close", function () {
     documentForm.reset();
     clearAllErrors(documentForm);                         // validation.js
-    selectedVehicleIndex = null;
+    selectedVehicle = null;
 });
 
 document.getElementById("cancelDocumentButton").addEventListener("click", function () {
@@ -205,8 +235,7 @@ document.getElementById("cancelDocumentButton").addEventListener("click", functi
 
 clearErrorsWhileTyping(documentForm);                     // validation.js
 
-// Every check runs (it doesn't stop at the first error),
-// so the user sees all the problems at once.
+// Every check runs, so the user sees all the problems at once
 function validateDocumentForm() {
     clearAllErrors(documentForm);
     let isValid = true;
@@ -223,39 +252,48 @@ function validateDocumentForm() {
     return isValid;
 }
 
-documentForm.addEventListener("submit", function (event) {
+documentForm.addEventListener("submit", async function (event) {
     event.preventDefault();                               // don't reload the page
 
     if (!validateDocumentForm()) {
         return;                                           // errors are on screen
     }
 
-    const vehicle = vehicles[selectedVehicleIndex];
     const documentType = document.getElementById("documentType").value;
-    const newDate = document.getElementById("newExpiryDate").value;
+    const plate = selectedVehicle.license_plate;
 
-    // The new date is NOT applied yet: it waits in pendingExpiry
-    // until Staff validate the certificate (Staff -> Document Alerts).
-    // Until then the old date still decides if the vehicle can be used.
-    vehicle.updatedDocument = documentType;               // Staff see it in Document Alerts
-    vehicle.pendingExpiry = newDate;
+    // FormData carries the fields AND the file to the server
+    const formData = new FormData();
+    formData.append("vehicle_id", selectedVehicle.vehicle_id);
+    formData.append("doc_type", documentType);
+    formData.append("expiry_date", document.getElementById("newExpiryDate").value);
+    formData.append("document", document.getElementById("newCertificate").files[0]);
 
-    if (vehicle.approval === "denied") {
-        vehicle.approval = "pending";
-        vehicle.resubmissionFromDenied = true;
+    uploadButton.disabled = true;                         // no double uploads
+
+    try {
+        const result = await uploadVehicleDocument(formData);   // fleet-api.js
+
+        let text = "New " + documentType + " certificate for " + plate +
+            " uploaded. The new date counts once Staff approve it.";
+        if (result.vehicle_resubmitted) {
+            text += " The vehicle was sent back to Staff for approval.";
+        }
+        showSuccessMessage("successMessage", text);      // validation.js
+
+        dialog.close();
+        await loadPage();                                 // show the new state
+
+    } catch (error) {
+        // Server checks (e.g. file type) appear under the file field
+        showError("newCertificate", error.message);       // validation.js
+    } finally {
+        uploadButton.disabled = false;
     }
-
-    saveVehicles(vehicles);                               // vehicles.js
-
-    showSuccessMessage("successMessage", "New " + documentType + " certificate for " + vehicle.plate +
-        " uploaded. The new date counts once Staff approve it.");   // validation.js
-
-    dialog.close();
-    renderPage();
 });
 
 
 /* ---------------------------------------------------------
    START
    --------------------------------------------------------- */
-renderPage();
+loadPage();

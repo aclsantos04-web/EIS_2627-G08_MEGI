@@ -90,7 +90,9 @@
             <span class="doc-icon">📄</span>
             <p><strong id="docDialogName">Certificate uploaded by the courier</strong></p>
             <small id="docDialogFile" class="text-muted"></small>
-            <small class="text-muted">(Simulated certificate preview. In Sprint 2 the uploaded PDF/image will render here.)</small>
+            <a id="docDialogLink" class="btn btn-small btn-outline" href="#" target="_blank" rel="noopener">
+                <i class="ti ti-eye"></i> Open certificate
+            </a>
         </div>
 
         <div class="decision-actions">
@@ -105,6 +107,7 @@
     </dialog>
 
     <script src="js/vehicles.js"></script>
+    <script src="js/fleet-api.js"></script>
     <script src="js/staff_alerts.js"></script>
     <script src="js/topbar.js"
             data-name="Rita Almeida"

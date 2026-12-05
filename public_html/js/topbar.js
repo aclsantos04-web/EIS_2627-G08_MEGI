@@ -97,38 +97,29 @@ async function getPendingAccountCount() {
     }
 }
 
+// Reads the "data" of one of our API endpoints, or null if it fails
+async function fetchTopbarData(url) {
+    try {
+        const response = await fetch(url, { credentials: "same-origin" });
+        const result = await response.json();
+        return response.ok && result.ok ? result.data : null;
+    } catch (error) {
+        console.error(error);
+        return null;
+    }
+}
+
+// Staff: couriers and vehicles waiting for approval, and vehicle
+// documents that need a review (expired, expiring or newly uploaded)
 async function getStaffNotifications() {
     const couriers = await getPendingAccountCount();
-    let vehicles = 3;
-    let documents = 5;
-    if (typeof getFleet === "function") {
-        const fleet = getFleet();
-        vehicles = fleet.filter(function (vehicle) {
-            return vehicle.approval === "pending";
-        }).length;
-        documents = 0;
-        
-fleet.forEach(function (vehicle) {
 
-    // Count new uploads even if the vehicle is denied
-    if (vehicle.updatedDocument) {
-        documents += 1;
-    }
+    const pendingVehicles = await fetchTopbarData("api/vehicles.php?status=pending");
+    const vehicles = pendingVehicles ? pendingVehicles.length : 0;
 
-    // Expiry alerts only apply to approved vehicles
-    if (vehicle.approval !== "approved") {
-        return;
-    }
+    const attention = await fetchTopbarData("api/vehicle_documents.php?view=attention");
+    const documents = attention ? attention.expiring.length + attention.renewals.length : 0;
 
-    ["insuranceExpiry", "inspectionExpiry"].forEach(function (key) {
-        if (getDocumentState(vehicle[key]).type !== "success" &&
-                vehicle.updatedDocument + "Expiry" !== key) {
-            documents += 1;
-        }
-    });
-});
-
-    }
     const list = [];
     if (couriers > 0) {
         list.push({ icon: "ti-user-check", text: countText(couriers, "courier", "couriers", "is", "are") + " waiting for approval.", link: "staff_courier_approvals.html" });
@@ -151,30 +142,30 @@ async function getAdminNotifications() {
     return [{ icon: "ti-user-check", text: countText(pending, "staff registration", "staff registrations", "is", "are") + " waiting for approval.", link: "admin-staff.html" }];
 }
 
-// Courier: one notification for every document that is expired or
-// expires soon. Uses loadVehicles() and getDocumentState() from
-// vehicles.js, so courier pages must load vehicles.js first.
-function getCourierNotifications() {
-    if (typeof loadVehicles !== "function") {
+// Courier: the unread alerts from the server (expired or expiring
+// documents, Staff reminders and decisions about their vehicles).
+// They are marked as read when the courier opens My Vehicles.
+const ALERT_ICONS = {
+    expired: "ti-alert-triangle",
+    expiring: "ti-clock",
+    reminder: "ti-bell-ringing",
+    updated: "ti-info-circle"
+};
+
+async function getCourierNotifications() {
+    const data = await fetchTopbarData("api/alerts.php");
+    if (data === null) {
         return [];
     }
-    const notifications = [];
-    loadVehicles().forEach(function (vehicle) {
-        if (vehicle.approval !== "approved") {
-            return;                                  // not in use: no document alerts
-        }
-        [["Insurance", vehicle.insuranceExpiry], ["Inspection", vehicle.inspectionExpiry]].forEach(function (pair) {
-            const state = getDocumentState(pair[1]);
-            if (state.type !== "success") {
-                notifications.push({
-                    icon: state.type === "danger" ? "ti-alert-triangle" : "ti-clock",
-                    text: pair[0] + " for " + vehicle.plate + ": " + state.label.toLowerCase() + ".",
-                    link: "courier-vehicles.html"
-                });
-            }
+    return data.alerts
+        .filter(function (alert) { return !alert.is_read; })
+        .map(function (alert) {
+            return {
+                icon: ALERT_ICONS[alert.alert_type] || "ti-bell",
+                text: alert.message,
+                link: "courier-vehicles.html"
+            };
         });
-    });
-    return notifications;
 }
 
 function getNotifications(role) {

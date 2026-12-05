@@ -248,6 +248,25 @@ class VehicleDAO
     }
 
 
+    // Sends a disapproved vehicle back to Staff (the courier sent new documents)
+    public function resetToPending(int $vehicleId): bool
+    {
+        $sql = "
+            UPDATE vehicle
+            SET approval_status = 'pending',
+                approved_by = NULL,
+                approved_at = NULL
+            WHERE vehicle_id = ?
+              AND approval_status = 'disapproved'
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$vehicleId]);
+
+        return $stmt->rowCount() === 1;
+    }
+
+
     // Changes the approval status, only if it is still the expected one
     public function updateApprovalStatus(
         int $vehicleId,

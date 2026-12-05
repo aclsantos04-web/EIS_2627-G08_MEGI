@@ -95,10 +95,7 @@
                         <label for="vehicleType">Vehicle type *</label>
                         <select id="vehicleType">
                             <option value="">Select a type</option>
-                            <option>Bike</option>
-                            <option>Moto</option>
-                            <option>Van</option>
-                            <option>Truck</option>
+                            <!-- The types are added by courier-add-vehicle.js from the database -->
                         </select>
                         <span class="error-message" id="vehicleType-error"></span>
                     </div>
@@ -165,6 +162,7 @@
 
 <script src="js/vehicles.js"></script>
 <script src="js/validation.js"></script>
+<script src="js/fleet-api.js"></script>
 <script src="js/courier-add-vehicle.js"></script>
 <!-- Top bar (notifications + user menu), built by js/topbar.js -->
 <script src="js/topbar.js"

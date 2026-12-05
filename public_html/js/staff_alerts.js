@@ -1,5 +1,10 @@
 /* =========================================================
    staff_alerts.js — STAFF → DOCUMENT ALERTS
+   Everything comes from the server (fleet-api.js):
+   - documents in force that expired or expire within 3 days
+     -> "Notify" the courier, or "Disapprove" the vehicle
+   - renewed documents uploaded by couriers
+     -> open the real file, then "Validate" or "Reject"
    ========================================================= */
 
 document.addEventListener("DOMContentLoaded", function () {
@@ -12,13 +17,15 @@ document.addEventListener("DOMContentLoaded", function () {
     const docDialogDetails = document.getElementById("docDialogDetails");
     const docDialogName = document.getElementById("docDialogName");
     const docDialogFile = document.getElementById("docDialogFile");
+    const docDialogLink = document.getElementById("docDialogLink");
     const btnCloseDoc = document.getElementById("btnCloseDoc");
     const btnCloseDocTop = document.getElementById("btnCloseDocTop");
     const btnValidateDoc = document.getElementById("btnValidateDoc");
     const btnRejectDoc = document.getElementById("btnRejectDoc");
 
-    let alertBeingReviewed = null;
+    let renewalBeingReviewed = null;
     let feedbackTimer = null;
+    let busy = false;
 
     if (tableBody === null) {
         return;
@@ -29,6 +36,9 @@ document.addEventListener("DOMContentLoaded", function () {
         inspection: "Inspection Certificate"
     };
 
+
+    /* ---------- Small helpers ---------- */
+
     function showFeedback(text, isWarning) {
         feedback.textContent = text;
         feedback.className = "alert staff-feedback " + (isWarning ? "alert-danger" : "alert-success");
@@ -37,70 +47,6 @@ document.addEventListener("DOMContentLoaded", function () {
         feedbackTimer = setTimeout(function () {
             feedback.hidden = true;
         }, 6000);
-    }
-
-    function getAlerts() {
-        const alerts = [];
-        getFleet().forEach(function (vehicle) {
-            if (vehicle.approval !== "approved") {
-                return;
-            }
-            if (vehicle.updatedDocument) {
-                // The date of the NEW certificate (not active until validated)
-                const dateText = vehicle.pendingExpiry || vehicle[vehicle.updatedDocument + "Expiry"];
-                alerts.push({
-                    vehicle: vehicle,
-                    kind: "upload",
-                    documentType: vehicle.updatedDocument,
-                    dateText: dateText
-                });
-            }
-            ["insurance", "inspection"].forEach(function (documentType) {
-                const dateText = vehicle[documentType + "Expiry"];
-                const state = getDocumentState(dateText);
-                if (state.type !== "success" && vehicle.updatedDocument !== documentType) {
-                    alerts.push({
-                        vehicle: vehicle,
-                        kind: state.type,
-                        documentType: documentType,
-                        dateText: dateText,
-                        state: state
-                    });
-                }
-            });
-        });
-
-        const order = { danger: 0, warning: 1, upload: 2 };
-        return alerts.sort(function (a, b) {
-            return order[a.kind] - order[b.kind];
-        });
-    }
-
-    /* Render top yellow banner listing expired & expiring-in-3-days vehicles */
-    function renderTopWarningBanner(alerts) {
-        documentAlertList.replaceChildren();
-
-        alerts.forEach(function (alert) {
-            if (alert.kind === "upload") {
-                return;
-            }
-            const item = document.createElement("li");
-            const docLabel = alert.documentType === "insurance" ? "Insurance" : "Inspection";
-
-            if (alert.kind === "danger") {
-                item.className = "text-danger";
-                item.textContent =
-                    docLabel + " for " + alert.vehicle.plate + " (" + alert.vehicle.courier + ") expired on " +
-                    formatDate(alert.dateText) + ". Notify the courier or disapprove the vehicle.";
-            } else {
-                item.textContent =
-                    docLabel + " for " + alert.vehicle.plate + " (" + alert.vehicle.courier + ") " +
-                    alert.state.label.toLowerCase() + " (" + formatDate(alert.dateText) + ").";
-            }
-            documentAlertList.appendChild(item);
-        });
-
-        documentAlertsBox.hidden = documentAlertList.children.length === 0;
     }
 
     function createCell(content) {
@@ -129,138 +75,230 @@ document.addEventListener("DOMContentLoaded", function () {
         return button;
     }
 
-    function renderTable() {
-        tableBody.replaceChildren();
-        const alerts = getAlerts();
-        renderTopWarningBanner(alerts);
+    function createPlateCell(item) {
+        const cell = document.createElement("td");
+        const plate = document.createElement("strong");
+        plate.textContent = item.license_plate;
+        const model = document.createElement("span");
+        model.className = "vehicle-model";
+        model.textContent = item.model;
+        cell.append(plate, model);
+        return cell;
+    }
 
-        if (alerts.length === 0) {
-            const row = document.createElement("tr");
-            const cell = createCell("All documents are valid. There are no pending alerts.");
-            cell.colSpan = 6;
-            cell.className = "empty-table-msg";
-            row.append(cell);
-            tableBody.append(row);
+    function showTableMessage(text) {
+        tableBody.replaceChildren();
+        const row = document.createElement("tr");
+        const cell = createCell(text);
+        cell.colSpan = 6;
+        cell.className = "empty-table-msg";
+        row.append(cell);
+        tableBody.append(row);
+    }
+
+
+    /* ---------- Load and draw ---------- */
+
+    async function loadAlerts() {
+        let attention;
+        try {
+            attention = await fetchDocumentAttention();   // fleet-api.js
+        } catch (error) {
+            showTableMessage("Could not load document alerts: " + error.message);
             return;
         }
 
-        alerts.forEach(function (alert) {
-            const vehicle = alert.vehicle;
-            const documentName = DOCUMENT_NAMES[alert.documentType];
-            const row = document.createElement("tr");
+        renderTopWarningBanner(attention.expiring);
+        renderTable(attention.expiring, attention.renewals);
+    }
 
-            const plateCell = document.createElement("td");
-            const plate = document.createElement("strong");
-            plate.textContent = vehicle.plate;
-            const model = document.createElement("span");
-            model.className = "vehicle-model";
-            model.textContent = vehicle.model;
-            plateCell.append(plate, model);
+    // Yellow box: one line per expired or expiring document
+    function renderTopWarningBanner(expiring) {
+        documentAlertList.replaceChildren();
+
+        expiring.forEach(function (doc) {
+            const item = document.createElement("li");
+            const docLabel = doc.doc_type === "insurance" ? "Insurance" : "Inspection";
+            const who = doc.license_plate + " (" + doc.courier_name + ")";
+
+            if (doc.state === "expired") {
+                item.className = "text-danger";
+                item.textContent = docLabel + " for " + who + " expired on " +
+                    formatDate(doc.expiry_date) + ". Notify the courier or disapprove the vehicle.";
+            } else {
+                item.textContent = docLabel + " for " + who + " " +
+                    getDocumentState(doc.expiry_date).label.toLowerCase() +
+                    " (" + formatDate(doc.expiry_date) + ").";
+            }
+            documentAlertList.appendChild(item);
+        });
+
+        documentAlertsBox.hidden = documentAlertList.children.length === 0;
+    }
+
+    function renderTable(expiring, renewals) {
+        tableBody.replaceChildren();
+
+        if (expiring.length === 0 && renewals.length === 0) {
+            showTableMessage("All documents are valid. There are no pending alerts.");
+            return;
+        }
+
+        // Expired first, then expiring (the server already sorts by date)
+        expiring.forEach(function (doc) {
+            const documentName = DOCUMENT_NAMES[doc.doc_type];
+            const state = getDocumentState(doc.expiry_date);   // vehicles.js
 
             const date = document.createElement("span");
-            date.textContent = formatDate(alert.dateText);
-            if (alert.kind === "danger") {
+            date.textContent = formatDate(doc.expiry_date);
+            if (doc.state === "expired") {
                 date.className = "text-danger";
             }
 
             const actions = document.createElement("div");
             actions.className = "approval-actions";
 
-            let badge;
-            if (alert.kind === "upload") {
-                badge = createBadge("info", "New upload");
-                actions.append(createButton("Review", "btn-primary", function () {
-                    alertBeingReviewed = alert;
-                    const fileName = alert.documentType === "insurance"
-                        ? (vehicle.insuranceFile || `insurance_${vehicle.plate.toLowerCase()}.pdf`)
-                        : (vehicle.inspectionFile || `inspection_${vehicle.plate.toLowerCase()}.pdf`);
+            actions.append(createButton("Notify", "btn-outline", function () {
+                notifyCourier(doc, documentName);
+            }));
 
-                    docDialogDetails.textContent =
-                        "Vehicle: " + vehicle.plate + " (" + vehicle.model + ") · Courier: " + vehicle.courier +
-                        " · New expiry date: " + formatDate(alert.dateText);
-                    docDialogName.textContent = documentName + " — uploaded by " + vehicle.courier;
-                    docDialogFile.textContent = "File: " + fileName;
-                    docDialog.showModal();
+            if (doc.state === "expired") {
+                actions.append(createButton("Disapprove", "btn-danger", function () {
+                    disapproveVehicle(doc, documentName);
                 }));
-            } else {
-                badge = createBadge(alert.kind, alert.state.label);
-                actions.append(createButton("Notify", "btn-outline", function () {
-                    showFeedback(
-                        "Reminder sent to " + vehicle.courier + " to upload a renewed " +
-                        documentName.toLowerCase() + " for " + vehicle.plate + ".",
-                        false
-                    );
-                }));
-                if (alert.kind === "danger") {
-                    actions.append(createButton("Disapprove", "btn-danger", function () {
-                        if (!confirm("Disapprove " + vehicle.plate + "? It cannot be used until a valid " +
-                                documentName.toLowerCase() + " is approved.")) {
-                            return;
-                        }
-                        // Written in the Vehicle Approvals archive too (vehicles.js)
-                        recordVehicleDecision(
-                            vehicle,
-                            "denied",
-                            documentName + " expired on " + formatDate(alert.dateText) +
-                                " (disapproved from Document Alerts).",
-                            "Vehicle denied; courier cannot select it for deliveries until a valid " +
-                                documentName.toLowerCase() + " is approved."
-                        );
-                        updateFleetVehicle(vehicle.plate, { approval: "denied" });
-                        showFeedback(vehicle.plate + " has been disapproved. " + vehicle.courier + " has been notified.", true);
-                        renderTable();
-                    }));
-                }
             }
 
+            const row = document.createElement("tr");
             row.append(
-                plateCell,
-                createCell(vehicle.courier),
+                createPlateCell(doc),
+                createCell(doc.courier_name),
                 createCell(documentName),
                 createCell(date),
-                createCell(badge),
+                createCell(createBadge(state.type, state.label)),
+                createCell(actions)
+            );
+            tableBody.append(row);
+        });
+
+        // New uploads waiting for review
+        renewals.forEach(function (doc) {
+            const documentName = DOCUMENT_NAMES[doc.doc_type];
+
+            const date = document.createElement("span");
+            date.textContent = formatDate(doc.expiry_date) + " (new)";
+
+            const actions = document.createElement("div");
+            actions.className = "approval-actions";
+            actions.append(createButton("Review", "btn-primary", function () {
+                openReviewDialog(doc, documentName);
+            }));
+
+            const row = document.createElement("tr");
+            row.append(
+                createPlateCell(doc),
+                createCell(doc.courier_name),
+                createCell(documentName),
+                createCell(date),
+                createCell(createBadge("info", "New upload")),
                 createCell(actions)
             );
             tableBody.append(row);
         });
     }
 
-    btnValidateDoc.addEventListener("click", function () {
-        if (alertBeingReviewed !== null) {
-            const vehicle = alertBeingReviewed.vehicle;
-            // Validated: the new date becomes the real expiry date
-            const changes = { updatedDocument: null, pendingExpiry: null };
-            if (vehicle.pendingExpiry) {
-                changes[alertBeingReviewed.documentType + "Expiry"] = vehicle.pendingExpiry;
-            }
-            updateFleetVehicle(vehicle.plate, changes);                    // vehicles.js
-            showFeedback(
-                "New " + DOCUMENT_NAMES[alertBeingReviewed.documentType].toLowerCase() +
-                " for " + vehicle.plate + " has been validated.",
-                false
-            );
-            alertBeingReviewed = null;
-            renderTable();
+
+    /* ---------- Actions on expiring documents ---------- */
+
+    async function notifyCourier(doc, documentName) {
+        try {
+            await remindCourier(doc.document_id);         // fleet-api.js
+            showFeedback("Reminder sent to " + doc.courier_name + " to upload a renewed " +
+                documentName.toLowerCase() + " for " + doc.license_plate + ".", false);
+        } catch (error) {
+            showFeedback(error.message, true);
         }
-        docDialog.close();
+    }
+
+    async function disapproveVehicle(doc, documentName) {
+        if (!confirm("Disapprove " + doc.license_plate + "? It cannot be used until a valid " +
+                documentName.toLowerCase() + " is approved.")) {
+            return;
+        }
+
+        try {
+            // Same request as Vehicle Approvals, so the decision is
+            // recorded in that vehicle's history and the courier is told
+            await decideVehicle(                          // fleet-api.js
+                doc.vehicle_id,
+                "disapproved",
+                documentName + " expired on " + formatDate(doc.expiry_date) +
+                    " (disapproved from Document Alerts).",
+                "approved"
+            );
+            showFeedback(doc.license_plate + " has been disapproved. " + doc.courier_name + " has been notified.", true);
+            loadAlerts();
+        } catch (error) {
+            showFeedback(error.message, true);
+        }
+    }
+
+
+    /* ---------- Reviewing a renewed document ---------- */
+
+    function openReviewDialog(doc, documentName) {
+        renewalBeingReviewed = doc;
+
+        const current = doc.current_expiry_date ? formatDate(doc.current_expiry_date) : "none";
+        docDialogDetails.textContent =
+            "Vehicle: " + doc.license_plate + " (" + doc.model + ") · Courier: " + doc.courier_name +
+            " · Current expiry: " + current + " · New expiry: " + formatDate(doc.expiry_date);
+        docDialogName.textContent = documentName + " — uploaded by " + doc.courier_name;
+        docDialogFile.textContent = "Uploaded " + doc.uploaded_at.slice(0, 16).replace(" ", " at ");
+        docDialogLink.href = doc.file_path;
+
+        btnValidateDoc.disabled = false;
+        btnRejectDoc.disabled = false;
+        docDialog.showModal();
+    }
+
+    async function decideRenewal(decision) {
+        if (renewalBeingReviewed === null || busy) {
+            return;
+        }
+
+        const doc = renewalBeingReviewed;
+        const name = DOCUMENT_NAMES[doc.doc_type].toLowerCase();
+
+        busy = true;
+        btnValidateDoc.disabled = true;
+        btnRejectDoc.disabled = true;
+
+        try {
+            await reviewDocument(doc.document_id, decision);   // fleet-api.js
+
+            if (decision === "validated") {
+                showFeedback("New " + name + " for " + doc.license_plate + " has been validated.", false);
+            } else {
+                showFeedback("Uploaded " + name + " for " + doc.license_plate +
+                    " was rejected, so the previous expiry date still counts. " +
+                    doc.courier_name + " has been asked to re-upload.", true);
+            }
+        } catch (error) {
+            showFeedback(error.message, true);
+        } finally {
+            busy = false;
+            renewalBeingReviewed = null;
+            docDialog.close();
+            loadAlerts();
+        }
+    }
+
+    btnValidateDoc.addEventListener("click", function () {
+        decideRenewal("validated");
     });
 
     btnRejectDoc.addEventListener("click", function () {
-        if (alertBeingReviewed !== null) {
-            const vehicle = alertBeingReviewed.vehicle;
-            // Rejected: the new date is thrown away and the old one stays.
-            // If the old one is expired, the alert comes back in the table.
-            updateFleetVehicle(vehicle.plate, { updatedDocument: null, pendingExpiry: null });
-            showFeedback(
-                "Uploaded " + DOCUMENT_NAMES[alertBeingReviewed.documentType].toLowerCase() +
-                " for " + vehicle.plate + " was rejected, so the previous expiry date still counts. " +
-                vehicle.courier + " has been asked to re-upload.",
-                true
-            );
-            alertBeingReviewed = null;
-            renderTable();
-        }
-        docDialog.close();
+        decideRenewal("rejected");
     });
 
     btnCloseDoc.addEventListener("click", function () {
@@ -271,5 +309,5 @@ document.addEventListener("DOMContentLoaded", function () {
         docDialog.close();
     });
 
-    renderTable();
+    loadAlerts();
 });
