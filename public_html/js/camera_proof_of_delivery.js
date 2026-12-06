@@ -17,120 +17,126 @@ const photoInput = document.getElementById("deliveryPhoto");
 const photoPreview = document.getElementById("photoPreview");
 const photoText = document.getElementById("photoText");
 
-/* Outros botões */
+/* Outros botões e mensagens */
 const confirmButton = document.getElementById("confirmDelivery");
 const cancelButton = document.getElementById("cancelProof");
 const closeButton = document.getElementById("closeProof");
 const proofError = document.getElementById("proofError");
-
-/* Tipo de prova selecionado */
-let proofType = "signature";
-
-/* Câmara ativa */
-let cameraStream = null;
-
-/* Fotografia capturada ou escolhida */
-let capturedPhoto = null;
-
-
-/* ID da encomenda recebido no URL */
-const urlParams = new URLSearchParams(window.location.search);
-
-// The order comes from the link (?order=1003, sent by Active Route)
-// or, if the page was opened from the menu, from the active order (orders.js)
-const activeForProof =
-    typeof getActiveOrder === "function"
-        ? getActiveOrder()
-        : null;
-
-const orderId =
-    urlParams.get("order") ||
-    (activeForProof !== null ? String(activeForProof.id) : "");
-
-
-/* Obter dados completos da encomenda */
-const order =
-    orderId && typeof getOrder === "function"
-        ? getOrder(orderId)
-        : null;
-
 const proofContainer = document.querySelector(".proof-container");
 const noDelivery = document.getElementById("noDelivery");
 
-/* A encomenda do POD tem de ser a única encomenda ativa do Courier */
-const validActiveOrder =
-    activeForProof &&
-    order &&
-    String(order.id) === String(activeForProof.id) &&
-    isMyCourierOrder(order);                     // orders.js
+/* Estado da página */
+let proofType = "signature";
+let cameraStream = null;
+let capturedPhotoBlob = null;
+let activeOrder = null;
 
-/* Sem encomenda ativa */
-if (!activeForProof) {
-    proofContainer.hidden = true;
+const urlParams = new URLSearchParams(window.location.search);
+const requestedOrderId = urlParams.get("order") || urlParams.get("order_id") || "";
 
-    noDelivery.hidden = false;
-    noDelivery.className = "card";
+/* Mostrar estado vazio quando não há entrega pronta para POD */
+function showEmptyPodState(icon, title, message, linkText, linkHref) {
+    if (proofContainer) {
+        proofContainer.hidden = true;
+    }
 
-    noDelivery.append(
-        createEmptyState(
-            "ti-route-off",
-            "No active order",
-            "Accept an order on Available Orders to see its route, choose a vehicle and start the delivery.",
-            {
-                text: "See available orders",
-                href: "courier-available-orders.html"
-            }
-        )
-    );
+    if (noDelivery) {
+        noDelivery.hidden = false;
+        noDelivery.className = "card";
+        noDelivery.innerHTML = "";
+
+        if (typeof createEmptyState === "function") {
+            noDelivery.append(
+                createEmptyState(icon, title, message, {
+                    text: linkText,
+                    href: linkHref
+                })
+            );
+        } else {
+            noDelivery.textContent = title + " — " + message;
+        }
+    }
 }
 
-/* URL inválido ou encomenda diferente da active order */
-else if (!validActiveOrder) {
-    window.location.href = "courier-active-route.html";
+/* Carregar dados reais da encomenda ativa a partir do backend */
+async function loadActiveOrderForPod() {
+    try {
+        const query = requestedOrderId
+            ? "?order_id=" + encodeURIComponent(requestedOrderId)
+            : "";
+
+        const response = await fetch("api/pod.php" + query, {
+            method: "GET",
+            credentials: "same-origin",
+            headers: { "Accept": "application/json" }
+        });
+
+        if (response.status === 401 || response.status === 403) {
+            window.location.href = "login.html";
+            return;
+        }
+
+        const payload = await response.json();
+
+        if (!response.ok || !payload.ok) {
+            showEmptyPodState(
+                "ti-alert-circle",
+                "Unable to load delivery",
+                payload.error || "Could not load active order details.",
+                "Go to Active Route",
+                "courier-active-route.html"
+            );
+            return;
+        }
+
+        if (!payload.data || !payload.data.has_active_order || !payload.data.order) {
+            showEmptyPodState(
+                "ti-route-off",
+                "No active order",
+                "Accept an order on Available Orders to see its route, choose a vehicle and start the delivery.",
+                "See available orders",
+                "courier-available-orders.html"
+            );
+            return;
+        }
+
+        const order = payload.data.order;
+
+        if (order.status !== "in_progress") {
+            showEmptyPodState(
+                "ti-player-play",
+                "Delivery not started",
+                "Start the delivery on Active Route before registering Proof of Delivery.",
+                "Go to Active Route",
+                "courier-active-route.html"
+            );
+            return;
+        }
+
+        activeOrder = order;
+        renderOrderSummary(order);
+
+    } catch (error) {
+        console.error(error);
+        showEmptyPodState(
+            "ti-wifi-off",
+            "Connection error",
+            "Could not connect to the server to load Proof of Delivery.",
+            "Go to Active Route",
+            "courier-active-route.html"
+        );
+    }
 }
 
-/* Existe encomenda ativa, mas falta selecionar veículo */
-else if (!order.vehicle) {
-    proofContainer.hidden = true;
+/* Preencher o cartão de resumo da encomenda */
+function renderOrderSummary(order) {
+    if (proofContainer) {
+        proofContainer.hidden = false;
+    }
+    if (noDelivery) {
+        noDelivery.hidden = true;
+    }
 
-    noDelivery.hidden = false;
-    noDelivery.className = "card";
-
-    noDelivery.append(
-        createEmptyState(
-            "ti-truck",
-            "Vehicle required",
-            "Select and confirm a vehicle on Active Route before registering Proof of Delivery.",
-            {
-                text: "Go to Active Route",
-                href: "courier-active-route.html"
-            }
-        )
-    );
-}
-
-/* O veículo foi selecionado, mas a entrega ainda não começou */
-else if (order.status !== "In Progress") {
-    proofContainer.hidden = true;
-
-    noDelivery.hidden = false;
-    noDelivery.className = "card";
-
-    noDelivery.append(
-        createEmptyState(
-            "ti-player-play",
-            "Delivery not started",
-            "Start the delivery on Active Route before registering Proof of Delivery.",
-            {
-                text: "Go to Active Route",
-                href: "courier-active-route.html"
-            }
-        )
-    );
-}
-
-/* Preencher o resumo da encomenda no Proof of Delivery */
-else {
     const podOrderNumber = document.getElementById("podOrderNumber");
     const podStatus = document.getElementById("podStatus");
     const podRoute = document.getElementById("podRoute");
@@ -141,53 +147,45 @@ else {
     const podProducts = document.getElementById("podProducts");
 
     if (podOrderNumber) {
-        podOrderNumber.textContent = "#" + order.id;
+        podOrderNumber.textContent = "#" + order.order_id;
     }
 
     if (podStatus) {
-        podStatus.textContent = order.status;
+        podStatus.textContent = "In Progress";
     }
 
     if (podRoute) {
-        podRoute.textContent = order.origin + " → " + order.destination;
+        podRoute.textContent = order.origin_address + " → " + order.dest_address;
     }
 
-    if (podPackages && typeof orderPackages === "function") {
-        const packageCount = orderPackages(order);
-
-        podPackages.textContent =
-            packageCount +
-            (packageCount === 1 ? " package" : " packages");
+    if (podPackages) {
+        const count = Number(order.package_count) || 1;
+        podPackages.textContent = count + (count === 1 ? " package" : " packages");
     }
 
-    if (podWeight && typeof orderWeight === "function") {
-        podWeight.textContent = orderWeight(order) + " kg";
+    if (podWeight) {
+        podWeight.textContent = order.weight_kg + " kg";
     }
 
     if (podClient) {
-        podClient.textContent = order.client || "Not available";
+        podClient.textContent = order.client_name || "Not available";
     }
 
     if (podVehicle) {
-        podVehicle.textContent = order.vehicle || "Not assigned";
+        podVehicle.textContent = order.vehicle_label || "Not assigned";
     }
 
     if (podProducts) {
         podProducts.innerHTML = "";
-
-        order.products.forEach(function (product) {
+        (order.products || []).forEach(function (product) {
             const item = document.createElement("li");
-
-            item.textContent =
-                product[0] + " × " + product[1];
-
+            item.textContent = product.name + " × " + product.quantity;
             podProducts.appendChild(item);
         });
     }
 }
 
-
-/* Mostrar assinatura */
+/* Mostrar separador Assinatura */
 signatureTab.addEventListener("click", function () {
     proofType = "signature";
 
@@ -204,8 +202,7 @@ signatureTab.addEventListener("click", function () {
     updateConfirmButton();
 });
 
-
-/* Mostrar fotografia */
+/* Mostrar separador Fotografia */
 photoTab.addEventListener("click", function () {
     proofType = "photo";
 
@@ -221,14 +218,11 @@ photoTab.addEventListener("click", function () {
     updateConfirmButton();
 });
 
-
-/* Abrir a câmara */
+/* Abrir câmara */
 openCameraButton.addEventListener("click", async function () {
     try {
         cameraStream = await navigator.mediaDevices.getUserMedia({
-            video: {
-                facingMode: "environment"
-            },
+            video: { facingMode: "environment" },
             audio: false
         });
 
@@ -239,22 +233,16 @@ openCameraButton.addEventListener("click", async function () {
         openCameraButton.hidden = true;
 
         photoPreview.style.display = "none";
-
-        photoText.textContent =
-            "Position the camera and capture the delivery photo.";
-
+        photoText.textContent = "Position the camera and capture the delivery photo.";
         proofError.textContent = "";
 
     } catch (error) {
         console.error(error);
-
-        proofError.textContent =
-            "Camera access is not available or permission was denied.";
+        proofError.textContent = "Camera access is not available or permission was denied.";
     }
 });
 
-
-/* Tirar fotografia */
+/* Capturar foto da câmara como Blob JPEG */
 captureButton.addEventListener("click", function () {
     if (!cameraStream) {
         return;
@@ -264,29 +252,26 @@ captureButton.addEventListener("click", function () {
     photoCanvas.height = cameraPreview.videoHeight;
 
     const context = photoCanvas.getContext("2d");
+    context.drawImage(cameraPreview, 0, 0, photoCanvas.width, photoCanvas.height);
 
-    context.drawImage(
-        cameraPreview,
-        0,
-        0,
-        photoCanvas.width,
-        photoCanvas.height
-    );
+    photoCanvas.toBlob(function (blob) {
+        if (!blob) {
+            proofError.textContent = "Could not capture the photo.";
+            return;
+        }
 
-    capturedPhoto = photoCanvas.toDataURL("image/jpeg", 0.8);
-    updateConfirmButton();
+        capturedPhotoBlob = blob;
+        updateConfirmButton();
 
-    photoPreview.src = capturedPhoto;
-    photoPreview.style.display = "block";
+        photoPreview.src = URL.createObjectURL(blob);
+        photoPreview.style.display = "block";
+        photoText.textContent = "Photo captured successfully.";
 
-    photoText.textContent = "Photo captured successfully.";
-
-    stopCamera();
-
-    captureButton.hidden = true;
-    openCameraButton.hidden = false;
+        stopCamera();
+        captureButton.hidden = true;
+        openCameraButton.hidden = false;
+    }, "image/jpeg", 0.85);
 });
-
 
 /* Escolher fotografia do computador */
 photoInput.addEventListener("change", function () {
@@ -302,36 +287,26 @@ photoInput.addEventListener("change", function () {
         return;
     }
 
-    const reader = new FileReader();
+    capturedPhotoBlob = file;
+    updateConfirmButton();
 
-    reader.addEventListener("load", function () {
-        capturedPhoto = reader.result;
-        updateConfirmButton();
+    photoPreview.src = URL.createObjectURL(file);
+    photoPreview.style.display = "block";
+    photoText.textContent = file.name;
+    proofError.textContent = "";
 
-        photoPreview.src = capturedPhoto;
-        photoPreview.style.display = "block";
-
-        photoText.textContent = file.name;
-        proofError.textContent = "";
-
-        stopCamera();
-
-        cameraPreview.hidden = true;
-        captureButton.hidden = true;
-        openCameraButton.hidden = false;
-    });
-
-    reader.readAsDataURL(file);
+    stopCamera();
+    cameraPreview.hidden = true;
+    captureButton.hidden = true;
+    openCameraButton.hidden = false;
 });
 
-
-/* Desligar a câmara */
+/* Desligar câmara */
 function stopCamera() {
     if (cameraStream) {
         cameraStream.getTracks().forEach(function (track) {
             track.stop();
         });
-
         cameraStream = null;
     }
 
@@ -339,154 +314,128 @@ function stopCamera() {
     cameraPreview.hidden = true;
 }
 
-
-/* Verificar se existe assinatura */
+/* Verificar se o canvas de assinatura está em branco */
 function signatureIsEmpty() {
     const emptyCanvas = document.createElement("canvas");
-
     emptyCanvas.width = signatureCanvas.width;
     emptyCanvas.height = signatureCanvas.height;
 
     return signatureCanvas.toDataURL() === emptyCanvas.toDataURL();
 }
 
+/* Converter canvas de assinatura para Blob PNG */
+function getSignatureBlob() {
+    return new Promise(function (resolve) {
+        signatureCanvas.toBlob(function (blob) {
+            resolve(blob);
+        }, "image/png");
+    });
+}
 
-/* Ativar confirmação quando existe uma prova válida */
+/* Ativar/desativar botão Confirm Delivery */
 function updateConfirmButton() {
+    if (!activeOrder) {
+        confirmButton.disabled = true;
+        return;
+    }
+
     if (proofType === "signature") {
         confirmButton.disabled = signatureIsEmpty();
     } else {
-        confirmButton.disabled = !capturedPhoto;
+        confirmButton.disabled = !capturedPhotoBlob;
     }
 }
 
-
-/* Atualizar botão depois de desenhar a assinatura */
 signatureCanvas.addEventListener("mouseup", updateConfirmButton);
 signatureCanvas.addEventListener("mouseleave", updateConfirmButton);
 signatureCanvas.addEventListener("touchend", updateConfirmButton);
 
-
-/* Desativar confirmação depois de limpar a assinatura */
 clearSignatureButton.addEventListener("click", function () {
     confirmButton.disabled = true;
 });
 
+/* Submeter POD real para a base de dados (POST api/pod.php) */
+confirmButton.addEventListener("click", async function () {
+    if (!activeOrder) {
+        return;
+    }
 
-/* Confirmar entrega */
-confirmButton.addEventListener("click", function () {
     proofError.textContent = "";
+    let proofBlob = null;
+    let fileName = "";
 
-    /* Entrega comprovada com assinatura */
     if (proofType === "signature") {
         if (signatureIsEmpty()) {
-            proofError.textContent =
-                "Please provide a signature before confirming the delivery.";
+            proofError.textContent = "Please provide a signature before confirming the delivery.";
             return;
         }
-
-        const signatureImage = window.getSignatureImage();
-
-        try {
-            /* Compatibilidade com Completed Orders atual */
-            localStorage.setItem("savedSignature", signatureImage);
-
-            /* Assinatura associada à encomenda */
-            localStorage.setItem(
-                "signature_" + orderId,
-                signatureImage
-            );
-
-            localStorage.setItem(
-                "podType_" + orderId,
-                "signature"
-            );
-
-        } catch (error) {
-            console.error(error);
-
-            proofError.textContent =
-                "The signature could not be saved.";
+        proofBlob = await getSignatureBlob();
+        fileName = "signature_" + activeOrder.order_id + ".png";
+    } else {
+        if (!capturedPhotoBlob) {
+            proofError.textContent = "Please take or choose a photo before confirming the delivery.";
             return;
         }
+        proofBlob = capturedPhotoBlob;
+        fileName = capturedPhotoBlob.name || ("photo_" + activeOrder.order_id + ".jpg");
     }
 
-    /* Entrega comprovada com fotografia */
-    if (proofType === "photo") {
-        if (!capturedPhoto) {
-            proofError.textContent =
-                "Please take or choose a photo before confirming the delivery.";
+    if (!proofBlob) {
+        proofError.textContent = "Could not prepare the proof image.";
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append("order_id", String(activeOrder.order_id));
+    formData.append("pod_type", proofType);
+    formData.append("proof_file", proofBlob, fileName);
+
+    confirmButton.disabled = true;
+
+    try {
+        const response = await fetch("api/pod.php", {
+            method: "POST",
+            credentials: "same-origin",
+            body: formData
+        });
+
+        const payload = await response.json();
+
+        if (!response.ok || !payload.ok) {
+            proofError.textContent = payload.error || "Could not save Proof of Delivery.";
+            updateConfirmButton();
             return;
         }
 
-        try {
-            /* Fotografia associada à encomenda */
-            localStorage.setItem(
-                "photo_" + orderId,
-                capturedPhoto
-            );
+        stopCamera();
 
-            localStorage.setItem(
-                "savedDeliveryPhoto",
-                capturedPhoto
-            );
+        alert("Order #" + activeOrder.order_id + " completed successfully.");
+        window.location.href = "courier-completed-orders.html";
 
-            localStorage.setItem(
-                "podType_" + orderId,
-                "photo"
-            );
-
-        } catch (error) {
-            console.error(error);
-
-            proofError.textContent =
-                "The photo could not be saved. Try using a smaller image.";
-            return;
-        }
+    } catch (error) {
+        console.error(error);
+        proofError.textContent = "Network error while saving Proof of Delivery.";
+        updateConfirmButton();
     }
-
-    localStorage.setItem("savedPodOrder", orderId);
-
-    /* A encomenda passa a "Completed" (orders.js): aparece em
-       Completed Orders e o cliente vê o novo estado e a prova */
-    if (typeof completeOrder === "function") {
-        completeOrder(orderId, proofType);
-    }
-
-    stopCamera();
-
-    alert(
-        "Order #" +
-        orderId +
-        " completed successfully."
-    );
-
-    window.location.href =
-        "courier-completed-orders.html";
 });
-
 
 /* Voltar à rota ativa */
 function returnToActiveRoute() {
     stopCamera();
 
-    window.location.href =
-        "courier-active-route.html?order=" +
-        orderId;
+    const suffix = activeOrder ? "?order=" + encodeURIComponent(activeOrder.order_id) : "";
+    window.location.href = "courier-active-route.html" + suffix;
 }
 
-
-/* Cancelar */
 cancelButton.addEventListener("click", returnToActiveRoute);
 
-
-/* Fechar no X */
 if (closeButton) {
     closeButton.addEventListener("click", returnToActiveRoute);
 }
 
-
-/* Desligar a câmara se a página for fechada */
 window.addEventListener("beforeunload", function () {
     stopCamera();
 });
+
+/* Arrancar ao abrir a página */
+document.addEventListener("DOMContentLoaded", loadActiveOrderForPod);

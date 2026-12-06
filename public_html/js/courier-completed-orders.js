@@ -1,59 +1,82 @@
 /* =========================================================
    courier-completed-orders.js — LOGIC FOR courier-completed-orders.html
-   1. Sample data (the courier's delivered orders)
+   1. Load completed deliveries from the database (api/pod.php?action=completed)
    2. Summary cards
    3. Table + search
-   4. Proof of Delivery pop-up
+   4. Proof of Delivery pop-up (real signature or photo image)
    ========================================================= */
 
+let completedOrders = [];
 
-/* ---------------------------------------------------------
-   1. THE COURIER'S DELIVERED ORDERS
-   - from js/orders.js: #1001 (Marta, Porto → Aveiro) and any
-     order Diogo finishes with a Proof of Delivery
-   - plus some older deliveries for other clients (below)
-   podType: "signature" | "photo"   (Proof of Delivery type)
-   --------------------------------------------------------- */
-const pastDeliveries = [
-    { id: 998,  origin: "Braga",    destination: "Porto",      deliveredOn: "2026-10-12", vehicle: "CD-34-EF", packages: 1, weightKg: 3,   podType: "photo" },
-    { id: 994,  origin: "Aveiro",   destination: "Coimbra",    deliveredOn: "2026-10-08", vehicle: "GH-56-IJ", packages: 6, weightKg: 140, podType: "signature" },
-    { id: 990,  origin: "Porto",    destination: "Matosinhos", deliveredOn: "2026-10-02", vehicle: "AA-12-BC", packages: 3, weightKg: 12,  podType: "photo" },
-    { id: 985,  origin: "Gaia",     destination: "Porto",      deliveredOn: "2026-09-28", vehicle: "CD-34-EF", packages: 1, weightKg: 2,   podType: "signature" }
-];
-
-// Orders from orders.js, turned into the same shape as the list above
-const fromOrders = getCourierCompletedOrders().map(function (order) {     // orders.js
-    return {
-        id: order.id,
-        origin: order.origin,
-        destination: order.destination,
-        deliveredOn: order.deliveredOn,
-        vehicle: order.vehicle,
-        packages: orderPackages(order),
-        weightKg: orderWeight(order),
-        podType: order.podType
-    };
-});
-
-// The older deliveries above are the demo courier's (Diogo's) history;
-// a courier who registered on the site only sees their own orders.
-const completedOrders = isDemoUser("courier")                          // session.js
-    ? fromOrders.concat(pastDeliveries)
-    : fromOrders;
-
-// Newest first. sort() compares two orders at a time;
-// localeCompare() works because dates are "YYYY-MM-DD".
-completedOrders.sort(function (a, b) {
-    return b.deliveredOn.localeCompare(a.deliveredOn);
-});
-
-// "1001" -> "#1001", 998 -> "#0998" (same look as My Orders)
+// "9" -> "#0009", 1001 -> "#1001"
 function formatOrderId(id) {
     return "#" + id.toString().padStart(4, "0");
 }
 
 function formatPodType(type) {
-    return type === "signature" ? "Signature" : "Photo";
+    if (type === "signature") {
+        return "Signature";
+    }
+    if (type === "photo") {
+        return "Photo";
+    }
+    return "Not recorded";
+}
+
+function displayDate(dateStr) {
+    if (!dateStr) {
+        return "—";
+    }
+    return typeof formatDate === "function" ? formatDate(dateStr) : dateStr;
+}
+
+
+/* ---------------------------------------------------------
+   1. LOAD COMPLETED DELIVERIES FROM BACKEND
+   --------------------------------------------------------- */
+async function loadCompletedOrders() {
+    const tbody = document.getElementById("orderRows");
+
+    try {
+        const response = await fetch("api/pod.php?action=completed", {
+            method: "GET",
+            credentials: "same-origin",
+            headers: { "Accept": "application/json" }
+        });
+
+        if (response.status === 401 || response.status === 403) {
+            window.location.href = "login.html";
+            return;
+        }
+
+        const payload = await response.json();
+
+        if (!response.ok || !payload.ok) {
+            tbody.innerHTML = "";
+            tbody.append(createEmptyRow(8, createEmptyState(
+                "ti-alert-circle",
+                "Unable to load completed orders",
+                payload.error || "Could not load your delivery history.",
+                { text: "Retry", onClick: loadCompletedOrders }
+            )));
+            return;
+        }
+
+        completedOrders = Array.isArray(payload.data) ? payload.data : [];
+
+        renderSummary();
+        renderTable();
+
+    } catch (error) {
+        console.error(error);
+        tbody.innerHTML = "";
+        tbody.append(createEmptyRow(8, createEmptyState(
+            "ti-wifi-off",
+            "Connection error",
+            "Could not connect to the server to load completed deliveries.",
+            { text: "Retry", onClick: loadCompletedOrders }
+        )));
+    }
 }
 
 
@@ -61,40 +84,41 @@ function formatPodType(type) {
    2. SUMMARY CARDS
    --------------------------------------------------------- */
 function renderSummary() {
-    // reduce() adds the weight of every order, starting at 0
     const totalWeight = completedOrders.reduce(function (total, order) {
-        return total + order.weightKg;
+        return total + (Number(order.weightKg) || 0);
     }, 0);
 
+    const formattedWeight = Number.isInteger(totalWeight)
+        ? totalWeight + " kg"
+        : totalWeight.toFixed(2) + " kg";
+
     document.getElementById("totalDeliveries").textContent = completedOrders.length;
-    document.getElementById("totalWeight").textContent = totalWeight + " kg";
+    document.getElementById("totalWeight").textContent = formattedWeight;
     document.getElementById("lastDelivery").textContent =
-        completedOrders.length > 0 ? formatDate(completedOrders[0].deliveredOn) : "—";
+        completedOrders.length > 0 ? displayDate(completedOrders[0].deliveredOn) : "—";
 }
 
 
 /* ---------------------------------------------------------
    3. TABLE + SEARCH
    --------------------------------------------------------- */
-
-// Plain text cell
 function createTextCell(text) {
     const cell = document.createElement("td");
     cell.textContent = text;
     return cell;
 }
 
-// Does this order match what was typed in the search box?
-// includes() checks if one text contains another.
 function matchesSearch(order, searchText) {
     if (searchText.length === 0) {
         return true;
     }
+
     const searchable = [
         formatOrderId(order.id),
         order.id.toString(),
         order.origin,
-        order.destination
+        order.destination,
+        order.vehicle
     ].join(" ").toLowerCase();
 
     return searchable.includes(searchText.toLowerCase());
@@ -105,7 +129,6 @@ function renderTable() {
     const tbody = document.getElementById("orderRows");
     tbody.innerHTML = "";
 
-    // filter() keeps only the orders that match the search
     const visibleOrders = completedOrders.filter(function (order) {
         return matchesSearch(order, searchText);
     });
@@ -113,7 +136,6 @@ function renderTable() {
     document.getElementById("resultCount").textContent =
         visibleOrders.length + " of " + completedOrders.length + " orders";
 
-    // Nothing to show: a friendly message (helpers in validation.js)
     if (completedOrders.length === 0) {
         tbody.append(createEmptyRow(8, createEmptyState(
             "ti-clipboard-list",
@@ -123,15 +145,19 @@ function renderTable() {
         )));
         return;
     }
+
     if (visibleOrders.length === 0) {
         tbody.append(createEmptyRow(8, createEmptyState(
             "ti-search",
             "No orders match “" + searchText + "”",
             "Try another order number or city.",
-            { text: "Clear search", onClick: function () {
-                document.getElementById("orderSearch").value = "";
-                renderTable();
-            } }
+            {
+                text: "Clear search",
+                onClick: function () {
+                    document.getElementById("orderSearch").value = "";
+                    renderTable();
+                }
+            }
         )));
         return;
     }
@@ -142,11 +168,11 @@ function renderTable() {
         // Proof of Delivery badge
         const podCell = document.createElement("td");
         const badge = document.createElement("span");
-        badge.classList.add("badge", "badge-success");
+        badge.classList.add("badge", order.podType ? "badge-success" : "badge-secondary");
         badge.textContent = formatPodType(order.podType);
         podCell.append(badge);
 
-        // "View POD" button (same look as the "View" button on My Orders)
+        // "View POD" button
         const actionCell = document.createElement("td");
         const button = document.createElement("button");
         button.setAttribute("type", "button");
@@ -157,41 +183,37 @@ function renderTable() {
         });
         actionCell.append(button);
 
+        const weightDisplay = Number.isInteger(Number(order.weightKg))
+            ? order.weightKg + " kg"
+            : Number(order.weightKg).toFixed(2) + " kg";
+
         row.append(
             createTextCell(formatOrderId(order.id)),
             createTextCell(order.origin),
             createTextCell(order.destination),
-            createTextCell(formatDate(order.deliveredOn)),
+            createTextCell(displayDate(order.deliveredOn)),
             createTextCell(order.vehicle),
-            createTextCell(order.packages + (order.packages === 1 ? " package" : " packages") + " · " + order.weightKg + " kg"),
+            createTextCell(
+                order.packages +
+                (order.packages === 1 ? " package" : " packages") +
+                " · " +
+                weightDisplay
+            ),
             podCell,
             actionCell
         );
+
         tbody.append(row);
     });
 }
 
-// Redraw the table every time the search text changes
 document.getElementById("orderSearch").addEventListener("input", renderTable);
 
 
 /* ---------------------------------------------------------
    4. PROOF OF DELIVERY POP-UP
-   The Proof of Delivery page saves the signature or photo of
-   each order as "signature_ID" or "photo_ID", so we show it
-   here. The older sample orders have no stored image.
    --------------------------------------------------------- */
 const podDialog = document.getElementById("podDialog");
-
-// The proof saved for THIS order (courier-proof-delivery.html
-// saves "signature_ID" or "photo_ID")
-function getSavedProof(order) {
-    try {
-        return localStorage.getItem((order.podType === "photo" ? "photo_" : "signature_") + order.id);
-    } catch (error) {
-        return null;
-    }
-}
 
 function setText(id, text) {
     document.getElementById(id).textContent = text;
@@ -200,23 +222,34 @@ function setText(id, text) {
 function openPodDialog(order) {
     setText("podOrder", formatOrderId(order.id));
     setText("podRoute", order.origin + " → " + order.destination);
-    setText("podDate", formatDate(order.deliveredOn));
+    setText("podDate", displayDate(order.deliveredOn));
     setText("podVehicle", order.vehicle);
     setText("podType", formatPodType(order.podType));
 
     const preview = document.getElementById("podPreview");
     preview.innerHTML = "";
-    const savedSignature = getSavedProof(order);
 
-    if (savedSignature !== null) {
+    if (order.podFilePath) {
         const image = document.createElement("img");
-        image.setAttribute("src", savedSignature);
+        image.setAttribute("src", order.podFilePath);
         image.setAttribute("alt", "Proof of delivery for order " + formatOrderId(order.id));
+        image.style.backgroundColor = "#ffffff";
+
+        // Fallback if a seeded sample row points to a dummy path not present on disk
+        image.addEventListener("error", function () {
+            preview.innerHTML = "";
+            preview.textContent = order.podType === "signature"
+                ? "✍️ Signed by the recipient. (Seeded sample: image file not stored on disk.)"
+                : "📷 Photo of the delivered package. (Seeded sample: image file not stored on disk.)";
+        });
+
         preview.append(image);
     } else if (order.podType === "signature") {
-        preview.textContent = "✍️ Signed by the recipient. (Sample order: the image is not stored.)";
+        preview.textContent = "✍️ Signed by the recipient.";
+    } else if (order.podType === "photo") {
+        preview.textContent = "📷 Photo of the delivered package.";
     } else {
-        preview.textContent = "📷 Photo of the delivered package. (Sample order: the image is not stored.)";
+        preview.textContent = "No Proof of Delivery file was attached to this order.";
     }
 
     podDialog.showModal();
@@ -230,5 +263,4 @@ document.getElementById("closePodButton").addEventListener("click", function () 
 /* ---------------------------------------------------------
    START
    --------------------------------------------------------- */
-renderSummary();
-renderTable();
+document.addEventListener("DOMContentLoaded", loadCompletedOrders);
