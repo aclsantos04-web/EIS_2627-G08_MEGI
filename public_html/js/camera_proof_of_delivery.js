@@ -33,158 +33,91 @@ let cameraStream = null;
 let capturedPhoto = null;
 
 
-/* ID da encomenda recebido no URL */
+/* =====================================================
+   WHICH ORDER IS BEING DELIVERED
+   The courier's route comes from the server (fleet-api.js).
+   The order comes from the link (?route=9&order=9, sent by
+   Active Route) or, if the page was opened from the menu,
+   it is the next order of the route not delivered yet.
+   ===================================================== */
 const urlParams = new URLSearchParams(window.location.search);
-
-// The order comes from the link (?order=1003, sent by Active Route)
-// or, if the page was opened from the menu, from the active order (orders.js)
-const activeForProof =
-    typeof getActiveOrder === "function"
-        ? getActiveOrder()
-        : null;
-
-const orderId =
-    urlParams.get("order") ||
-    (activeForProof !== null ? String(activeForProof.id) : "");
-
-
-/* Obter dados completos da encomenda */
-const order =
-    orderId && typeof getOrder === "function"
-        ? getOrder(orderId)
-        : null;
-
 const proofContainer = document.querySelector(".proof-container");
 const noDelivery = document.getElementById("noDelivery");
 
-/* A encomenda do POD tem de ser a única encomenda ativa do Courier */
-const validActiveOrder =
-    activeForProof &&
-    order &&
-    String(order.id) === String(activeForProof.id) &&
-    isMyCourierOrder(order);                     // orders.js
+let activeRoute = null;      // the courier's route
+let stop = null;             // the order being delivered
+let orderId = "";
 
-/* Sem encomenda ativa */
-if (!activeForProof) {
+function showNoDelivery(icon, title, text, button) {
     proofContainer.hidden = true;
-
+    noDelivery.replaceChildren();
     noDelivery.hidden = false;
     noDelivery.className = "card";
+    noDelivery.append(createEmptyState(icon, title, text, button));   // validation.js
+}
 
-    noDelivery.append(
-        createEmptyState(
-            "ti-route-off",
-            "No active order",
+async function loadDelivery() {
+    try {
+        activeRoute = await fetchActiveRoute();               // fleet-api.js
+    } catch (error) {
+        showNoDelivery("ti-alert-triangle", "Could not load your route", error.message,
+            { text: "Go to Active Route", href: "courier-active-route.html" });
+        return;
+    }
+
+    /* No route */
+    if (activeRoute === null) {
+        showNoDelivery("ti-route-off", "No active order",
             "Accept an order on Available Orders to see its route, choose a vehicle and start the delivery.",
-            {
-                text: "See available orders",
-                href: "courier-available-orders.html"
-            }
-        )
-    );
+            { text: "See available orders", href: "courier-available-orders.html" });
+        return;
+    }
+
+    /* The route exists but has not started (vehicle not chosen / not started) */
+    if (activeRoute.status !== "in_progress") {
+        showNoDelivery("ti-player-play", "Delivery not started",
+            "Choose a vehicle and start the delivery on Active Route before registering Proof of Delivery.",
+            { text: "Go to Active Route", href: "courier-active-route.html" });
+        return;
+    }
+
+    /* The order from the link, or the next one still to deliver */
+    const wanted = Number(urlParams.get("order"));
+    stop = activeRoute.stops.find(function (s) {
+        return wanted ? s.order_id === wanted : (!s.delivered_at && s.order_status === "in_progress");
+    }) || null;
+
+    if (stop === null || stop.delivered_at || stop.order_status !== "in_progress") {
+        window.location.href = "courier-active-route.html";
+        return;
+    }
+
+    orderId = String(stop.order_id);
+    fillSummary();
 }
 
-/* URL inválido ou encomenda diferente da active order */
-else if (!validActiveOrder) {
-    window.location.href = "courier-active-route.html";
-}
+/* Order summary at the top of the page */
+function fillSummary() {
+    document.getElementById("podOrderNumber").textContent = "#" + stop.order_id;
+    document.getElementById("podStatus").textContent = "In Progress";
+    document.getElementById("podRoute").textContent = stop.origin_address + " → " + stop.dest_address;
+    document.getElementById("podPackages").textContent = stop.volume_m3 + " m³";
+    document.getElementById("podWeight").textContent = stop.weight_kg + " kg";
+    document.getElementById("podClient").textContent = stop.client_name;
+    document.getElementById("podVehicle").textContent = activeRoute.vehicle
+        ? activeRoute.vehicle.type_name + " - " + activeRoute.vehicle.license_plate
+        : "Not assigned";
 
-/* Existe encomenda ativa, mas falta selecionar veículo */
-else if (!order.vehicle) {
-    proofContainer.hidden = true;
-
-    noDelivery.hidden = false;
-    noDelivery.className = "card";
-
-    noDelivery.append(
-        createEmptyState(
-            "ti-truck",
-            "Vehicle required",
-            "Select and confirm a vehicle on Active Route before registering Proof of Delivery.",
-            {
-                text: "Go to Active Route",
-                href: "courier-active-route.html"
-            }
-        )
-    );
-}
-
-/* O veículo foi selecionado, mas a entrega ainda não começou */
-else if (order.status !== "In Progress") {
-    proofContainer.hidden = true;
-
-    noDelivery.hidden = false;
-    noDelivery.className = "card";
-
-    noDelivery.append(
-        createEmptyState(
-            "ti-player-play",
-            "Delivery not started",
-            "Start the delivery on Active Route before registering Proof of Delivery.",
-            {
-                text: "Go to Active Route",
-                href: "courier-active-route.html"
-            }
-        )
-    );
-}
-
-/* Preencher o resumo da encomenda no Proof of Delivery */
-else {
-    const podOrderNumber = document.getElementById("podOrderNumber");
-    const podStatus = document.getElementById("podStatus");
-    const podRoute = document.getElementById("podRoute");
-    const podPackages = document.getElementById("podPackages");
-    const podWeight = document.getElementById("podWeight");
-    const podClient = document.getElementById("podClient");
-    const podVehicle = document.getElementById("podVehicle");
     const podProducts = document.getElementById("podProducts");
-
-    if (podOrderNumber) {
-        podOrderNumber.textContent = "#" + order.id;
-    }
-
-    if (podStatus) {
-        podStatus.textContent = order.status;
-    }
-
-    if (podRoute) {
-        podRoute.textContent = order.origin + " → " + order.destination;
-    }
-
-    if (podPackages && typeof orderPackages === "function") {
-        const packageCount = orderPackages(order);
-
-        podPackages.textContent =
-            packageCount +
-            (packageCount === 1 ? " package" : " packages");
-    }
-
-    if (podWeight && typeof orderWeight === "function") {
-        podWeight.textContent = orderWeight(order) + " kg";
-    }
-
-    if (podClient) {
-        podClient.textContent = order.client || "Not available";
-    }
-
-    if (podVehicle) {
-        podVehicle.textContent = order.vehicle || "Not assigned";
-    }
-
-    if (podProducts) {
-        podProducts.innerHTML = "";
-
-        order.products.forEach(function (product) {
-            const item = document.createElement("li");
-
-            item.textContent =
-                product[0] + " × " + product[1];
-
-            podProducts.appendChild(item);
-        });
-    }
+    podProducts.replaceChildren();
+    stop.products.forEach(function (product) {
+        const item = document.createElement("li");
+        item.textContent = product;                           // e.g. "Laptop × 1"
+        podProducts.appendChild(item);
+    });
 }
+
+loadDelivery();
 
 
 /* Mostrar assinatura */
@@ -373,96 +306,59 @@ clearSignatureButton.addEventListener("click", function () {
 });
 
 
-/* Confirmar entrega */
-confirmButton.addEventListener("click", function () {
+/* The proof as an image file for the server:
+   signature -> PNG from the canvas, photo -> the captured / chosen image */
+function getProofImage() {
+    if (proofType === "signature") {
+        return new Promise(function (resolve) {
+            signatureCanvas.toBlob(resolve, "image/png");
+        });
+    }
+    return fetch(capturedPhoto).then(function (response) {    // data URL -> Blob
+        return response.blob();
+    });
+}
+
+
+/* Confirmar entrega: send the proof, the server completes the order */
+confirmButton.addEventListener("click", async function () {
     proofError.textContent = "";
 
-    /* Entrega comprovada com assinatura */
-    if (proofType === "signature") {
-        if (signatureIsEmpty()) {
-            proofError.textContent =
-                "Please provide a signature before confirming the delivery.";
-            return;
-        }
-
-        const signatureImage = window.getSignatureImage();
-
-        try {
-            /* Compatibilidade com Completed Orders atual */
-            localStorage.setItem("savedSignature", signatureImage);
-
-            /* Assinatura associada à encomenda */
-            localStorage.setItem(
-                "signature_" + orderId,
-                signatureImage
-            );
-
-            localStorage.setItem(
-                "podType_" + orderId,
-                "signature"
-            );
-
-        } catch (error) {
-            console.error(error);
-
-            proofError.textContent =
-                "The signature could not be saved.";
-            return;
-        }
+    if (stop === null) {
+        return;
     }
 
-    /* Entrega comprovada com fotografia */
-    if (proofType === "photo") {
-        if (!capturedPhoto) {
-            proofError.textContent =
-                "Please take or choose a photo before confirming the delivery.";
-            return;
-        }
-
-        try {
-            /* Fotografia associada à encomenda */
-            localStorage.setItem(
-                "photo_" + orderId,
-                capturedPhoto
-            );
-
-            localStorage.setItem(
-                "savedDeliveryPhoto",
-                capturedPhoto
-            );
-
-            localStorage.setItem(
-                "podType_" + orderId,
-                "photo"
-            );
-
-        } catch (error) {
-            console.error(error);
-
-            proofError.textContent =
-                "The photo could not be saved. Try using a smaller image.";
-            return;
-        }
+    if (proofType === "signature" && signatureIsEmpty()) {
+        proofError.textContent = "Please provide a signature before confirming the delivery.";
+        return;
     }
 
-    localStorage.setItem("savedPodOrder", orderId);
-
-    /* A encomenda passa a "Completed" (orders.js): aparece em
-       Completed Orders e o cliente vê o novo estado e a prova */
-    if (typeof completeOrder === "function") {
-        completeOrder(orderId, proofType);
+    if (proofType === "photo" && !capturedPhoto) {
+        proofError.textContent = "Please take or choose a photo before confirming the delivery.";
+        return;
     }
 
-    stopCamera();
+    confirmButton.disabled = true;
 
-    alert(
-        "Order #" +
-        orderId +
-        " completed successfully."
-    );
+    try {
+        const image = await getProofImage();
+        const result = await deliverRouteOrder(              // fleet-api.js
+            activeRoute.route_id, stop.order_id, proofType, image);
 
-    window.location.href =
-        "courier-completed-orders.html";
+        stopCamera();
+
+        if (result.route_completed) {
+            alert("Order #" + orderId + " delivered. Your route is complete.");
+            window.location.href = "courier-completed-orders.html";
+        } else {
+            alert("Order #" + orderId + " delivered. Continue with the next order on your route.");
+            window.location.href = "courier-active-route.html";
+        }
+
+    } catch (error) {
+        proofError.textContent = error.message;
+        confirmButton.disabled = false;
+    }
 });
 
 
@@ -470,9 +366,7 @@ confirmButton.addEventListener("click", function () {
 function returnToActiveRoute() {
     stopCamera();
 
-    window.location.href =
-        "courier-active-route.html?order=" +
-        orderId;
+    window.location.href = "courier-active-route.html";
 }
 
 

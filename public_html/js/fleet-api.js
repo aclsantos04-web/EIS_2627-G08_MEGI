@@ -136,7 +136,70 @@ function markAllAlertsRead() {
 
 
 /* ---------------------------------------------------------
-   4. READING A VEHICLE'S DOCUMENTS
+   4. ROUTES (api/routes.php)
+   --------------------------------------------------------- */
+
+function routeAction(body) {
+    return fleetRequest("api/routes.php", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+    });
+}
+
+// The courier's route that has not finished yet, or null
+function fetchActiveRoute() {
+    return fleetRequest("api/routes.php");
+}
+
+// Take one paid order (Available Orders). The vehicle is chosen when starting.
+function acceptOrderRoute(orderId) {
+    return routeAction({ action: "accept", order_id: orderId });
+}
+
+// Initiated -> In Progress with the chosen vehicle
+function startRoute(routeId, vehicleId) {
+    return routeAction({ action: "start", route_id: routeId, vehicle_id: vehicleId });
+}
+
+// The route's orders go back to Available Orders
+function cancelRoute(routeId) {
+    return routeAction({ action: "cancel", route_id: routeId });
+}
+
+// One order delivered, with its Proof of Delivery.
+// podType = "signature" or "photo"; image = a PNG/JPG Blob or File.
+function deliverRouteOrder(routeId, orderId, podType, image) {
+    const formData = new FormData();
+    formData.append("action", "deliver");
+    formData.append("route_id", routeId);
+    formData.append("order_id", orderId);
+    formData.append("pod_type", podType);
+    formData.append("pod_file", image, podType + (image.type === "image/png" ? ".png" : ".jpg"));
+
+    return fleetRequest("api/routes.php", {
+        method: "POST",
+        body: formData
+    });
+}
+
+// WP2: orders that can be pooled + the courier's vehicles
+function fetchPoolData() {
+    return fleetRequest("api/route_pool.php");
+}
+
+// WP2: one route with several orders (the server checks the capacity)
+function buildPooledRoute(orderIds, vehicleId) {
+    return fleetRequest("api/route_pool.php", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ order_ids: orderIds, vehicle_id: vehicleId })
+    });
+}
+
+
+/* ---------------------------------------------------------
+   5. READING A VEHICLE'S DOCUMENTS
    The server sends, per document type, the one in force and
    a newer one waiting for Staff (if any).
    --------------------------------------------------------- */

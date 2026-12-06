@@ -32,6 +32,7 @@
             <div class="sidebar-role"><span class="role-icon" aria-hidden="true">🚚</span> Courier Panel</div>
             <a href="courier-available-orders.html" class="active"><i class="ti ti-package" aria-hidden="true"></i> Available Orders</a>
             <a href="courier-active-route.html"><i class="ti ti-route" aria-hidden="true"></i> Active Route</a>
+            <a href="courier-route-builder.html"><i class="ti ti-route-2" aria-hidden="true"></i> Route Builder</a>
             <a href="courier-proof-delivery.html"><i class="ti ti-signature" aria-hidden="true"></i> Proof of Delivery</a>
             <a href="courier-vehicles.html"><i class="ti ti-truck" aria-hidden="true"></i> Vehicles</a>
             <a href="courier-completed-orders.html"><i class="ti ti-circle-check" aria-hidden="true"></i> Completed Orders</a>
@@ -47,14 +48,14 @@
 
             <p class="page-intro">Orders waiting for a courier. You can do one order at a time: select it and accept it to start the route.</p>
 
-            <!-- Shown when Diogo already has an order in progress
-                 ("single active task" rule, js/orders.js) -->
+            <!-- Shown when the courier already has a route
+                 ("single active task" rule, checked by the server) -->
             <div class="alert alert-warning" id="activeOrderBox" hidden>
                 <span id="activeOrderText"></span>
                 <a href="courier-active-route.html" class="btn btn-primary btn-small">Go to Active Route</a>
             </div>
 
-            <!-- Order cards, filled from js/orders.js (getAvailableOrders) -->
+            <!-- Order cards, filled from the server (see the script below) -->
             <div class="card-grid" id="orderCards"></div>
 
             <!-- Confirmar seleção -->
@@ -76,33 +77,24 @@
         </main>
     </div>
 
-    <!-- Orders shared by all pages, then this page's logic -->
-    <script src="js/orders.js"></script>
+    <!-- Server calls (fleet-api.js), then this page's logic -->
+    <script src="js/fleet-api.js"></script>
     <script>
         /* =====================================================
            AVAILABLE ORDERS
-           1. Cards for every order nobody has accepted yet
+           1. Cards for every paid order no courier has taken yet
+              (from the server: api/route_pool.php)
            2. Select one card, then "Accept Selection"
-           3. Only one active order at a time: if Diogo already
+              (api/routes.php creates the courier's route)
+           3. One active route at a time: if the courier already
               has one, the cards can't be selected
            ===================================================== */
         const orderCards = document.getElementById("orderCards");
         const acceptButton = document.getElementById("acceptSelection");
         const selectionError = document.getElementById("selectionError");
-        const activeOrder = getActiveOrder();                 // orders.js
         let selectedOrder = null;
+        let accepting = false;
 
-        /* 3. Already doing an order? */
-        if (activeOrder !== null) {
-            document.getElementById("activeOrderText").textContent =
-                "You already have an active order: #" + activeOrder.id + " " +
-                activeOrder.origin + " → " + activeOrder.destination +
-                " (" + activeOrder.status + "). Finish or cancel it before accepting another.";
-            document.getElementById("activeOrderBox").hidden = false;
-            acceptButton.disabled = true;
-        }
-
-        /* 1. One card per available order */
         function createText(tag, text, className) {
             const element = document.createElement(tag);
             element.textContent = text;
@@ -112,77 +104,104 @@
             return element;
         }
 
-        const available = getAvailableOrders();                // orders.js
+        async function loadOrders() {
+            let data;
+            try {
+                data = await fetchPoolData();                     // fleet-api.js
+            } catch (error) {
+                orderCards.append(createText("p", "Could not load the orders: " + error.message, "text-danger"));
+                acceptButton.hidden = true;
+                return;
+            }
 
-        if (available.length === 0) {
-            orderCards.append(createText("p", "There are no orders waiting for a courier right now.", "text-muted"));
-            acceptButton.hidden = true;
+            /* 3. Already doing a route? */
+            if (data.has_active_route) {
+                document.getElementById("activeOrderText").textContent =
+                    "You already have an active route. Finish or cancel it before accepting another order.";
+                document.getElementById("activeOrderBox").hidden = false;
+                acceptButton.disabled = true;
+            }
+
+            if (data.orders.length === 0) {
+                orderCards.append(createText("p", "There are no orders waiting for a courier right now.", "text-muted"));
+                acceptButton.hidden = true;
+                return;
+            }
+
+            /* 1. One card per available order */
+            data.orders.forEach(function (order) {
+                const card = document.createElement("article");
+                card.className = "card order-card";
+
+                const button = createText("button", "Select Order", "btn btn-outline btn-small select-order-btn");
+                button.type = "button";
+                button.dataset.order = order.order_id;
+                button.disabled = data.has_active_route;
+                button.addEventListener("click", function () {
+                    selectCard(button);
+                });
+
+                card.append(
+                    createText("h2", "Order #" + order.order_id),
+                    createText("h3", order.origin_address + " → " + order.dest_address),
+                    createText("p", order.delivery_type, "order-service"),
+                    createText("p", "Distance: about " + order.distance_km + " km"),
+                    createText("p", order.weight_kg + " kg · " + order.volume_m3 + " m³ · for " + order.client_name, "text-muted"),
+                    button
+                );
+
+                // The client's delivery notes, so the courier knows before accepting
+                if (order.notes) {
+                    button.before(createText("p", "Notes: " + order.notes, "order-notes"));
+                }
+                orderCards.append(card);
+            });
         }
 
-        available.forEach(function (order) {
-            const card = document.createElement("article");
-            card.className = "card order-card";
-
-            const button = createText("button", "Select Order", "btn btn-outline btn-small select-order-btn");
-            button.type = "button";
-            button.dataset.order = order.id;
-            button.disabled = activeOrder !== null;
-
-            card.append(
-                createText("h2", "Order #" + order.id),
-                createText("h3", order.origin + " → " + order.destination),
-                createText("p", serviceText(order), "order-service"),         // orders.js: Standard / Express / Same Day
-                createText("p", "Distance: about " + order.distanceKm + " km"),
-                createText("p", orderLoadText(order), "text-muted"),        // orders.js
-                createText("p", "Requested on " + orderDate(order.created), "text-muted"),
-                button
-            );
-            // The client's delivery notes, so the courier knows before accepting
-            if (order.notes) {
-                button.before(createText("p", "Notes: " + order.notes, "order-notes"));
-            }
-            orderCards.append(card);
-        });
-
         /* 2. Select a card (only one at a time) */
-        const orderButtons = document.querySelectorAll(".select-order-btn");
-
-        orderButtons.forEach(function (button) {
-            button.addEventListener("click", function () {
-                orderButtons.forEach(function (otherButton) {
-                    otherButton.classList.remove("btn-secondary");
-                    otherButton.classList.add("btn-outline");
-                    otherButton.textContent = "Select Order";
-                    otherButton.closest(".card").classList.remove("is-selected");
-                });
-                selectedOrder = button.dataset.order;
-                button.classList.remove("btn-outline");
-                button.classList.add("btn-secondary");
-                button.textContent = "Selected ✓";
-                button.closest(".card").classList.add("is-selected");
-                selectionError.textContent = "";
+        function selectCard(button) {
+            document.querySelectorAll(".select-order-btn").forEach(function (otherButton) {
+                otherButton.classList.remove("btn-secondary");
+                otherButton.classList.add("btn-outline");
+                otherButton.textContent = "Select Order";
+                otherButton.closest(".card").classList.remove("is-selected");
             });
-        });
+            selectedOrder = Number(button.dataset.order);
+            button.classList.remove("btn-outline");
+            button.classList.add("btn-secondary");
+            button.textContent = "Selected ✓";
+            button.closest(".card").classList.add("is-selected");
+            selectionError.textContent = "";
+        }
 
-        /* Accept: the order becomes Diogo's active order */
-        acceptButton.addEventListener("click", function () {
+        /* Accept: the server creates the courier's route with this order.
+           The vehicle is chosen on Active Route, when starting. */
+        acceptButton.addEventListener("click", async function () {
             if (selectedOrder === null) {
                 selectionError.textContent = "Please select an order first.";
                 return;
             }
-            
-            if (!acceptOrder(selectedOrder)) { // orders.js
-                selectionError.textContent =
-                    "This order is no longer available or you already have an active order.";
+            if (accepting) {
                 return;
             }
-            window.location.href = "courier-active-route.html";
-            
+
+            accepting = true;
+            acceptButton.disabled = true;
+
+            try {
+                await acceptOrderRoute(selectedOrder);            // fleet-api.js
+                window.location.href = "courier-active-route.html";
+            } catch (error) {
+                // e.g. another courier took it a moment ago
+                selectionError.textContent = error.message;
+                accepting = false;
+                acceptButton.disabled = false;
+            }
         });
+
+        loadOrders();
     </script>
 
-<!-- vehicles.js gives the top bar the courier's document alerts -->
-<script src="js/vehicles.js"></script>
 <!-- Top bar (notifications + user menu), built by js/topbar.js -->
 <script src="js/topbar.js"
         data-name="Diogo Silva"
