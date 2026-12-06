@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CMS - Route Builder</title>
+
+    <!-- CSS comum do projeto -->
+    <link rel="stylesheet" href="css/style.css">
+
+    <!-- CSS do Leaflet -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+    <!-- Styles for this page -->
+    <style>
+        .builder-layout {
+            display: grid;
+            grid-template-columns: minmax(320px, 1fr) 340px;
+            gap: 20px;
+            align-items: start;
+        }
+
+        .pool-orders {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .pool-order {
+            display: grid;
+            grid-template-columns: auto 1fr auto;
+            gap: 12px;
+            align-items: start;
+            background-color: var(--card);
+            border: 2px solid transparent;
+            border-radius: var(--radius);
+            padding: 14px;
+            cursor: pointer;
+        }
+
+        .pool-order.selected {
+            border-color: var(--primary);
+            background-color: #fff;
+        }
+
+        .pool-order input {
+            margin-top: 4px;
+            width: 18px;
+            height: 18px;
+        }
+
+        .pool-order .stop-number {
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        .builder-panel {
+            background-color: var(--card);
+            border-radius: var(--radius);
+            padding: 20px;
+            position: sticky;
+            top: 20px;
+        }
+
+        .capacity-row {
+            margin: 12px 0;
+        }
+
+        .capacity-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 14px;
+            margin-bottom: 4px;
+        }
+
+        .capacity-bar {
+            height: 10px;
+            border-radius: 6px;
+            background-color: #fff;
+            overflow: hidden;
+        }
+
+        .capacity-fill {
+            height: 100%;
+            width: 0;
+            background-color: var(--success, #2E9E57);
+            transition: width .2s;
+        }
+
+        .capacity-fill.over {
+            background-color: var(--danger, #D64545);
+        }
+
+        #map {
+            width: 100%;
+            height: 380px;
+            border-radius: var(--radius);
+            border: 1px solid var(--border);
+            margin-top: 20px;
+        }
+
+        .route-summary {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .route-summary-item {
+            background-color: var(--card);
+            border-radius: 8px;
+            padding: 10px;
+        }
+
+        .route-summary-item strong {
+            display: block;
+        }
+
+        #buildRoute {
+            width: 100%;
+            margin-top: 15px;
+        }
+
+        #buildRoute:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        @media (max-width: 1000px) {
+            .builder-layout {
+                grid-template-columns: 1fr;
+            }
+
+            .builder-panel {
+                position: static;
+            }
+        }
+    </style>
+    <!-- Who is logged in: accounts.js (users) + session.js (the logged-in user). -->
+    <script src="js/accounts.js"></script>
+    <script src="js/session.js"></script>
+</head>
+
+<body>
+    <div class="app-layout">
+
+        <!-- Menu lateral -->
+        <!-- ===== SIDEBAR (the same on every Courier page) =====
+             class="active" marks the page you are on. -->
+        <nav class="sidebar" aria-label="Courier menu">
+            <a href="index.html" class="sidebar-logo" aria-label="CMS – go to homepage">
+                <svg viewBox="0 0 64 40" aria-hidden="true">
+                    <rect x="2" y="4" width="34" height="24" fill="currentColor"/>
+                    <path d="M38 12h12l10 10v6H38z" fill="currentColor"/>
+                    <circle cx="14" cy="32" r="5" fill="#fff" stroke="currentColor" stroke-width="3"/>
+                    <circle cx="48" cy="32" r="5" fill="#fff" stroke="currentColor" stroke-width="3"/>
+                </svg>
+                CMS
+            </a>
+            <div class="sidebar-role"><span class="role-icon" aria-hidden="true">🚚</span> Courier Panel</div>
+            <a href="courier-available-orders.html"><i class="ti ti-package" aria-hidden="true"></i> Available Orders</a>
+            <a href="courier-active-route.html"><i class="ti ti-route" aria-hidden="true"></i> Active Route</a>
+            <a href="courier-route-builder.html" class="active"><i class="ti ti-route-2" aria-hidden="true"></i> Route Builder</a>
+            <a href="courier-proof-delivery.html"><i class="ti ti-signature" aria-hidden="true"></i> Proof of Delivery</a>
+            <a href="courier-vehicles.html"><i class="ti ti-truck" aria-hidden="true"></i> Vehicles</a>
+            <a href="courier-completed-orders.html"><i class="ti ti-circle-check" aria-hidden="true"></i> Completed Orders</a>
+            <a href="courier_profile.html"><i class="ti ti-user" aria-hidden="true"></i> Profile</a>
+            <a href="login.html" class="logout"><i class="ti ti-logout" aria-hidden="true"></i> Log out</a>
+        </nav>
+
+        <main class="app-content">
+            <div class="page-header">
+                <h1>Route Builder</h1>
+                <p class="text-muted">Combine several paid orders into one trip. The total weight and volume must fit the vehicle you choose.</p>
+            </div>
+
+            <!-- Shown when the courier already has a route (filled by the script) -->
+            <div id="builderNotice" hidden></div>
+
+            <div class="builder-layout" id="builderLayout">
+
+                <!-- Orders that can be pooled -->
+                <section>
+                    <h2>Available orders</h2>
+                    <p class="text-muted" id="ordersHint">Tick the orders in the order you want to deliver them.</p>
+                    <div class="pool-orders" id="poolOrders"></div>
+                </section>
+
+                <!-- Vehicle, capacity check, map and confirm -->
+                <aside class="builder-panel">
+                    <h2>Your route</h2>
+
+                    <div class="form-group">
+                        <label for="poolVehicle">Vehicle:</label>
+                        <select id="poolVehicle">
+                            <option value="">Select Vehicle</option>
+                        </select>
+                    </div>
+
+                    <p id="selectedCount">No orders selected.</p>
+
+                    <div class="capacity-row">
+                        <div class="capacity-label"><span>Weight</span><span id="weightText">0 kg</span></div>
+                        <div class="capacity-bar"><div class="capacity-fill" id="weightFill"></div></div>
+                    </div>
+
+                    <div class="capacity-row">
+                        <div class="capacity-label"><span>Volume</span><span id="volumeText">0 m³</span></div>
+                        <div class="capacity-bar"><div class="capacity-fill" id="volumeFill"></div></div>
+                    </div>
+
+                    <span id="builderError" class="error-message"></span>
+
+                    <button type="button" id="buildRoute" class="btn btn-primary" disabled>
+                        Create Route
+                    </button>
+
+                    <div id="map"></div>
+
+                    <div class="route-summary">
+                        <div class="route-summary-item">
+                            <strong>Distance</strong>
+                            <span id="routeDistance">—</span>
+                        </div>
+                        <div class="route-summary-item">
+                            <strong>Estimated time</strong>
+                            <span id="routeDuration">—</span>
+                        </div>
+                    </div>
+                </aside>
+            </div>
+        </main>
+    </div>
+
+    <!-- Leaflet -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Shared helpers: empty states (validation.js), server calls (fleet-api.js),
+         multi-stop map (route-map.js), then this page's logic -->
+    <script src="js/validation.js"></script>
+    <script src="js/fleet-api.js"></script>
+    <script src="js/route-map.js"></script>
+    <script src="js/courier-route-builder.js"></script>
+
+<!-- Top bar (notifications + user menu), built by js/topbar.js -->
+<script src="js/topbar.js"
+        data-name="Diogo Silva"
+        data-role="Courier"
+        data-username="diogo.silva"
+        data-profile="courier_profile.html"></script>
+</body>
+</html>

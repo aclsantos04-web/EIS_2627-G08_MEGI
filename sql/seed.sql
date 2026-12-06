@@ -219,7 +219,7 @@ INSERT INTO route (route_id, courier_id, vehicle_id, status, accepted_at, starte
   (7, 4, 2, 'completed', NOW() - INTERVAL 14280 MINUTE, NOW() - INTERVAL 14270 MINUTE, NOW() - INTERVAL 14200 MINUTE),
   (8, 4, 2, 'completed', NOW() - INTERVAL 360 MINUTE, NOW() - INTERVAL 330 MINUTE, NOW() - INTERVAL 240 MINUTE),
   (9, 4, 2, 'in_progress', NOW() - INTERVAL 150 MINUTE, NOW() - INTERVAL 120 MINUTE, NULL),
-  (10, 5, 3, 'initiated', NOW() - INTERVAL 60 MINUTE, NULL, NULL),
+  (10, 5, NULL, 'initiated', NOW() - INTERVAL 60 MINUTE, NULL, NULL),
   (11, 6, 4, 'in_progress', NOW() - INTERVAL 270 MINUTE, NOW() - INTERVAL 250 MINUTE, NULL),
   (12, 6, 4, 'completed', NOW() - INTERVAL 8580 MINUTE, NOW() - INTERVAL 8570 MINUTE, NOW() - INTERVAL 5760 MINUTE);
 

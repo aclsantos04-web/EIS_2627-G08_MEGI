@@ -252,16 +252,19 @@ CREATE TABLE payment (
 
 -- A courier's trip with one vehicle (ER: Route, Performs, Used-in).
 -- Rule (in PHP): one route 'initiated' or 'in_progress' per courier at a time.
+-- vehicle_id may be NULL while 'initiated': a courier who accepts a single order
+-- chooses the vehicle when starting. A route that started or was completed must have one.
 CREATE TABLE route (
   route_id      INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   courier_id    INT UNSIGNED NOT NULL,
-  vehicle_id    INT UNSIGNED NOT NULL,
+  vehicle_id    INT UNSIGNED,
   status        ENUM('initiated','in_progress','completed','cancelled') NOT NULL DEFAULT 'initiated',
   accepted_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   started_at    DATETIME,
   completed_at  DATETIME,
   CONSTRAINT fk_route_courier FOREIGN KEY (courier_id) REFERENCES `user`(user_id),
-  CONSTRAINT fk_route_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicle(vehicle_id)
+  CONSTRAINT fk_route_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicle(vehicle_id),
+  CONSTRAINT chk_route_vehicle CHECK (status IN ('initiated', 'cancelled') OR vehicle_id IS NOT NULL)
 ) ENGINE=InnoDB;
 
 -- WP2: 1 route : N orders. Also keeps every delivery attempt of an order.
