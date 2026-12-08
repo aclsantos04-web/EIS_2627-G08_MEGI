@@ -1,5 +1,70 @@
-
 /* CREATE NEW PRODUCT - VALIDATION AND API */
+
+/* Fluxo categorias: new-product.js -> GET api/categories.php -> CategoryDAO.php -> Database.php -> Base de dados cms */
+/* Fluxo produto: new-product.js -> POST api/products.php -> ProductService.php -> ProductDAO.php -> Database.php -> Base de dados cms */
+
+
+// Load categories from the database
+async function loadCategories() {
+
+    const category = document.getElementById("product-category");
+    const message = document.getElementById("product-message");
+
+    category.disabled = true;
+
+    try {
+
+        const response = await fetch("api/categories.php", {
+            method: "GET",
+            credentials: "same-origin"
+        });
+
+        const result = await response.json();
+
+        // API returned an error
+        if (!response.ok || !result.ok) {
+            throw new Error(
+                result.error || "Could not load product categories."
+            );
+        }
+
+        // Remove previous options
+        category.replaceChildren();
+
+        // Default option
+        const defaultOption = document.createElement("option");
+
+        defaultOption.value = "";
+        defaultOption.textContent = "Select category";
+
+        category.appendChild(defaultOption);
+
+        // Add categories received from the database
+        result.data.forEach(function(categoryData) {
+
+            const option = document.createElement("option");
+
+            option.value = categoryData.category_id;
+            option.textContent = categoryData.name;
+
+            category.appendChild(option);
+        });
+
+        category.disabled = false;
+
+    } catch (error) {
+
+        console.error("Could not load product categories.", error);
+
+        message.textContent = "Could not load product categories.";
+        message.style.display = "block";
+    }
+}
+
+
+// Load categories when the page opens
+loadCategories();
+
 
 document.getElementById("product-form").addEventListener("submit", async function(event) {
 
