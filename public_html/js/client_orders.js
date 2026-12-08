@@ -3,59 +3,107 @@
    The order to show comes from the link, e.g.
        client_orders.html?order=1002
    (the "View" buttons on My Orders link here).
-   1. Orders: from js/orders.js (shared with the courier pages)
+   1. Orders: from the database via api/orders.php
    2. Read which order was asked for
    3. Fill the page: title, status steps, information, map
    4. Proof of Delivery pop-up (<dialog>)
    ========================================================= */
 
 /* ---------------------------------------------------------
-   1. THE ORDERS come from js/orders.js (getOrder), the same
+   1. THE ORDERS come from api/orders.php, the same
    data as My Orders and the courier pages.
    --------------------------------------------------------- */
-const STATUS_STEPS = ["Initiated", "In Progress", "Completed"];
+const STATUS_STEPS = ["Pending Payment", "Paid", "Initiated", "In Progress", "Completed"];
+
+const STATUS_LABELS = {
+    pending_payment: "Pending Payment",
+    paid: "Paid",
+    initiated: "Initiated",
+    in_progress: "In Progress",
+    rto_hold: "RTO Hold",
+    completed: "Completed",
+    returned: "Returned",
+    cancelled: "Cancelled"
+};
 
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
 
     /* ---------------------------------------------------------
        2. WHICH ORDER? ?order=1002 in the address -> "1002"
        URLSearchParams reads the part of the address after "?".
-       No number in the link -> show order 1001.
        --------------------------------------------------------- */
     const parameters = new URLSearchParams(window.location.search);
-    const orderId = parameters.get('order') || '1001';
-    // The order, but only if it belongs to the logged-in client (session.js)
-    const foundOrder = getOrder(orderId);                // orders.js
-    const ownOrders = getUserOrders(getPageUser('client'));
-    const order = ownOrders.some((own) => String(own.id) === String(orderId)) ? foundOrder : undefined;
+    const orderId = parameters.get('order');
 
-    // Unknown number: a clear message instead of a broken page
+    const details = document.getElementById('orderDetails');
+    const trackerContainer = document.querySelector('.status-tracker-container');
+
+    details.hidden = true;
+    trackerContainer.hidden = true;
+    document.getElementById('orderTitle').textContent = 'Loading order...';
+
+    let order;
+    let errorMessage;
+
+    // The order, but only if it belongs to the logged-in client (PHP session)
+    try {
+        if (!orderId || !/^[1-9]\d*$/.test(orderId)) {
+            throw new Error('Go back to My Orders and choose an order from the list.');
+        }
+
+        const response = await fetch('api/orders.php?order_id=' + encodeURIComponent(orderId), {
+            method: 'GET',
+            credentials: 'same-origin',
+            cache: 'no-store'
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.ok) {
+            throw new Error(result.error || 'Could not load order details.');
+        }
+
+        order = result.data;
+
+    } catch (error) {
+        errorMessage = error.message;
+    }
+
+    // Unknown number or failed request: a clear message instead of a broken page
     if (order === undefined) {
-        document.getElementById('orderTitle').textContent = 'Order not found';
-        document.querySelector('.status-tracker-container').hidden = true;
-        const details = document.getElementById('orderDetails');
+        document.getElementById('orderTitle').textContent = 'Order unavailable';
         details.innerHTML = '';
+
         const message = document.createElement('p');
         message.className = 'text-muted';
-        message.textContent = 'There is no order #' + orderId + '. Go back to My Orders and choose an order from the list.';
+        message.textContent = errorMessage;
+
         details.append(message);
+        details.hidden = false;
         return;
     }
 
     /* ---------------------------------------------------------
        3. FILL THE PAGE
        --------------------------------------------------------- */
+    const originCoords = [Number(order.origin_lat), Number(order.origin_long)];
+    const destinationCoords = [Number(order.dest_lat), Number(order.dest_long)];
+    const createdDate = new Date(order.created_at.replace(' ', 'T')).toLocaleDateString('en-GB');
+    const status = STATUS_LABELS[order.status] || order.status;
+
     document.title = 'CMS - Order #' + orderId;
-    document.getElementById('orderTitle').textContent = 'Order #' + orderId + ' · ' + orderDate(order.created);
-    document.getElementById('originValue').textContent = order.origin + ' (' + order.originCoords.join(' ; ') + ')';
-    document.getElementById('destinationValue').textContent = order.destination + ' (' + order.destinationCoords.join(' ; ') + ')';
-    const courierText = order.courier === null
-        ? (order.status === 'Cancelled' ? '—' : 'Not assigned yet')
-        : order.courier + (order.vehicle ? ' (' + order.vehicle + ')' : '');
+    document.getElementById('orderTitle').textContent = 'Order #' + orderId + ' · ' + createdDate;
+    document.getElementById('originValue').textContent = order.origin_address + ' (' + originCoords.join(' ; ') + ')';
+    document.getElementById('destinationValue').textContent = order.dest_address + ' (' + destinationCoords.join(' ; ') + ')';
+
+    const courierText = !order.courier_name
+        ? (status === 'Cancelled' ? '—' : 'Not assigned yet')
+        : order.courier_name + (order.license_plate ? ' (' + order.license_plate + ')' : '');
+
     document.getElementById('courierValue').textContent = courierText;
-    document.getElementById('serviceValue').textContent = serviceText(order) +
-        (order.price ? ' · €' + order.price.toFixed(2) : '');        // orders.js
+    document.getElementById('serviceValue').textContent = order.delivery_type +
+        ' · €' + Number(order.price).toFixed(2);
 
     // Delivery notes written on New Order (only shown if there are any)
     if (order.notes) {
@@ -65,32 +113,98 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const productsList = document.getElementById('productsList');
     productsList.innerHTML = '';
+
     order.products.forEach((product) => {
         const item = document.createElement('li');
-        item.textContent = productText(product);         // orders.js
+        const quantity = Number(product.quantity);
+
+        item.textContent = product.name + ' (' + quantity +
+            (quantity === 1 ? ' unit, ' : ' units, ') +
+            Number(product.weight_kg) + ' kg each)';
+
         productsList.append(item);
     });
 
-    renderStatusSteps(order.status);
+    // Total declared weight and volume of the order
+    const cargoInfo = document.createElement('p');
+    cargoInfo.className = 'text-muted';
+    cargoInfo.textContent = 'Declared weight: ' + Number(order.declared_weight_kg) +
+        ' kg | Volume: ' + Number(order.declared_volume_m3) + ' m³';
+
+    productsList.after(cargoInfo);
+
+    // Actual weight recorded by the courier (WP4)
+    if (order.real_weight_kg !== null && order.real_weight_kg !== undefined) {
+        const realWeightInfo = document.createElement('p');
+        realWeightInfo.className = 'text-muted';
+        realWeightInfo.textContent = 'Actual weight: ' + Number(order.real_weight_kg) + ' kg';
+        cargoInfo.after(realWeightInfo);
+    }
+
+    // Return to Origin reason and additional fee (WP4)
+    if (order.rto_reason || Number(order.rto_extra_fee) > 0) {
+        const rtoInfo = document.createElement('div');
+        rtoInfo.className = 'info-group';
+
+        const title = document.createElement('p');
+        title.className = 'info-label';
+        title.textContent = 'Return to Origin';
+
+        const reason = document.createElement('p');
+        reason.className = 'info-value';
+        reason.textContent = order.rto_reason || 'Additional delivery adjustment';
+
+        const fee = document.createElement('p');
+        fee.className = 'info-value';
+        fee.textContent = 'Additional fee: €' + Number(order.rto_extra_fee || 0).toFixed(2);
+
+        rtoInfo.append(title, reason, fee);
+        productsList.parentElement.append(rtoInfo);
+    }
+
+    renderStatusSteps(status);
+
+    details.hidden = false;
+    trackerContainer.hidden = false;
 
     // Proof of Delivery only exists for delivered orders
     const podAction = document.getElementById('podAction');
-    if (order.status !== 'Completed') {
+
+    if (status !== 'Completed' || !order.pod_type) {
         podAction.innerHTML = '';
+
         const note = document.createElement('p');
         note.className = 'text-muted';
-        note.textContent = order.status === 'Cancelled'
-            ? 'This order was cancelled, so there is no proof of delivery.'
-            : 'The proof of delivery will be available once the order is delivered.';
+
+        if (status === 'Cancelled') {
+            note.textContent = 'This order was cancelled, so there is no proof of delivery.';
+        } else if (status === 'Returned') {
+            note.textContent = 'This order was returned to its origin.';
+        } else if (status === 'Completed') {
+            note.textContent = 'No proof of delivery is available.';
+        } else {
+            note.textContent = 'The proof of delivery will be available once the order is delivered.';
+        }
+
         podAction.append(note);
     }
+
     document.getElementById('podOrder').textContent = '#' + orderId;
-    document.getElementById('podCourier').textContent = order.courier || '—';
+    document.getElementById('podCourier').textContent = order.courier_name || '—';
+
+    // Escapes address text before inserting it into map pop-ups
+    function escapeHtml(value) {
+        const element = document.createElement('span');
+        element.textContent = value;
+        return element.innerHTML;
+    }
 
     // Map with the route between the two cities (map.js)
     const mapElement = document.getElementById('map');
+
     if (mapElement && typeof createRouteMap === 'function') {
-        createRouteMap('map', order.originCoords, order.destinationCoords, order.origin, order.destination);
+        createRouteMap('map', originCoords, destinationCoords,
+            escapeHtml(order.origin_address), escapeHtml(order.dest_address));
     }
 
     /* ---------------------------------------------------------
@@ -104,32 +218,21 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnViewPod && podDialog) {
         btnViewPod.addEventListener('click', () => {
             // The proof saved by the courier for THIS order
-            // (courier-proof-delivery.html saves signature_ID or photo_ID)
-            let savedSignature = null;
-            try {
-                savedSignature = localStorage.getItem('signature_' + orderId) ||
-                    localStorage.getItem('photo_' + orderId);
-            } catch (error) {
-                savedSignature = null;
-            }
+            // (client_pod.php checks that the order belongs to the client)
             signatureContainer.innerHTML = '';
 
-            if (savedSignature) {
-                const image = document.createElement('img');
-                image.src = savedSignature;
-                image.alt = 'Proof of Delivery';
-                image.style.maxWidth = '100%';
-                image.style.maxHeight = '140px';
-                image.style.objectFit = 'contain';
-                signatureContainer.append(image);
-            } else {
-                const empty = document.createElement('span');
-                empty.className = 'text-muted';
-                empty.textContent = order.deliveredOn
-                    ? '✍️ Signed by the recipient on ' + orderDate(order.deliveredOn) + '. (Sample order: the image is not stored.)'
-                    : '✍️ No signature or photo saved yet.';
-                signatureContainer.append(empty);
-            }
+            const image = document.createElement('img');
+            image.src = 'api/client_pod.php?order_id=' + encodeURIComponent(orderId);
+            image.alt = 'Proof of Delivery';
+            image.style.maxWidth = '100%';
+            image.style.maxHeight = '140px';
+            image.style.objectFit = 'contain';
+
+            image.addEventListener('error', () => {
+                signatureContainer.textContent = 'Could not load proof of delivery.';
+            });
+
+            signatureContainer.append(image);
             podDialog.showModal();
         });
     }
@@ -151,8 +254,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* ---------------------------------------------------------
    Draws the status steps:
-   Initiated -> In Progress -> Completed, or
-   Initiated -> Cancelled (in red) for a cancelled order.
+   Pending Payment -> Paid -> Initiated -> In Progress -> Completed,
+   or Cancelled (in red) for a cancelled order.
+   RTO Hold and Returned are shown separately (WP4).
    --------------------------------------------------------- */
 function renderStatusSteps(status) {
     const tracker = document.getElementById('statusTracker');
@@ -162,15 +266,28 @@ function renderStatusSteps(status) {
     tracker.querySelectorAll('.step').forEach((step) => step.remove());
 
     let steps;
+
     if (status === 'Cancelled') {
         steps = [
-            { label: 'Initiated', state: 'completed', mark: '✓' },
+            { label: 'Order Created', state: 'completed', mark: '✓' },
             { label: 'Cancelled', state: 'cancelled', mark: '✕' }
         ];
         line.style.width = '100%';
         line.style.backgroundColor = 'var(--danger)';
+
+    } else if (status === 'RTO Hold' || status === 'Returned') {
+        steps = [
+            { label: 'Paid', state: 'completed', mark: '✓' },
+            { label: 'RTO Hold', state: status === 'Returned' ? 'completed' : 'cancelled', mark: status === 'Returned' ? '✓' : '!' },
+            { label: 'Returned', state: status === 'Returned' ? 'completed' : '', mark: status === 'Returned' ? '✓' : '3' }
+        ];
+
+        line.style.width = status === 'Returned' ? '100%' : '50%';
+        line.style.backgroundColor = 'var(--danger)';
+
     } else {
-        const reached = STATUS_STEPS.indexOf(status);   // 0, 1 or 2
+        const reached = Math.max(0, STATUS_STEPS.indexOf(status));   // 0, 1, 2, 3 or 4
+
         steps = STATUS_STEPS.map((label, index) => {
             if (index < reached || status === 'Completed') {
                 return { label: label, state: 'completed', mark: '✓' };
@@ -180,8 +297,10 @@ function renderStatusSteps(status) {
             }
             return { label: label, state: '', mark: String(index + 1) };
         });
+
         // the green line goes as far as the current step
         line.style.width = (reached / (STATUS_STEPS.length - 1) * 100) + '%';
+        line.style.backgroundColor = '';
     }
 
     steps.forEach((step) => {

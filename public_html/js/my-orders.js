@@ -1,21 +1,57 @@
 /* =========================================================
    my-orders.js — CLIENT → MY ORDERS
    Lists the orders of the logged-in client (session.js),
-   from js/orders.js, newest first. The demo client (Marta)
-   has sample orders; a new client starts with none.
+   from the database via api/orders.php, newest first.
+   A new client starts with no orders.
    "View" opens client_orders.html?order=ID.
    An order made on New Order, or accepted / delivered by a
-   courier, shows its new status here straight away.
+   courier, shows its new status here when the page loads.
    ========================================================= */
 
-const currentClient = getPageUser("client");     // session.js
+const ORDER_STATUSES = {
+    pending_payment: ["Pending Payment", "badge-warning"],
+    paid: ["Paid", "badge-success"],
+    initiated: ["Initiated", "badge-warning"],
+    in_progress: ["In Progress", "badge-info"],
+    rto_hold: ["RTO Hold", "badge-danger"],
+    completed: ["Completed", "badge-success"],
+    returned: ["Returned", "badge-warning"],
+    cancelled: ["Cancelled", "badge-danger"]
+};
 
-(function () {
+(async function () {
     const tableBody = document.getElementById("orderRows");
 
-    const orders = getUserOrders(currentClient).sort(function (a, b) {
-        return b.id - a.id;                  // newest (highest number) first
-    });
+    // Load the orders of the logged-in client from the database
+    let orders;
+
+    try {
+        const response = await fetch("api/orders.php", {
+            method: "GET",
+            credentials: "same-origin",
+            cache: "no-store"
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.ok) {
+            throw new Error(result.error || "Could not load orders.");
+        }
+
+        orders = result.data;                // newest first (sorted by the DAO)
+
+    } catch (error) {
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.colSpan = 6;
+        cell.className = "empty-row";
+        cell.textContent = error.message;
+        row.append(cell);
+        tableBody.replaceChildren(row);
+        return;
+    }
+
+    tableBody.replaceChildren();
 
     // No orders yet: a friendly message with a link to New Order
     if (orders.length === 0) {
@@ -36,7 +72,7 @@ const currentClient = getPageUser("client");     // session.js
     orders.forEach(function (order) {
         const row = document.createElement("tr");
 
-        [orderNumber(order), order.origin, order.destination].forEach(function (text) {
+        ["#" + order.order_id, order.origin_address, order.dest_address].forEach(function (text) {
             const cell = document.createElement("td");
             cell.textContent = text;
             row.append(cell);
@@ -44,16 +80,17 @@ const currentClient = getPageUser("client");     // session.js
 
         const statusCell = document.createElement("td");
         const badge = document.createElement("span");
-        badge.className = "badge " + STATUS_BADGES[order.status];
-        badge.textContent = order.status;
+        const status = ORDER_STATUSES[order.status] || [order.status, "badge-info"];
+        badge.className = "badge " + status[1];
+        badge.textContent = status[0];
         statusCell.append(badge);
 
         const dateCell = document.createElement("td");
-        dateCell.textContent = orderDate(order.created);
+        dateCell.textContent = new Date(order.created_at.replace(" ", "T")).toLocaleDateString("en-GB");
 
         const actionCell = document.createElement("td");
         const link = document.createElement("a");
-        link.href = "client_orders.html?order=" + order.id;
+        link.href = "client_orders.html?order=" + order.order_id;
         link.className = "btn btn-primary btn-small";
         link.textContent = "View";
         actionCell.append(link);
