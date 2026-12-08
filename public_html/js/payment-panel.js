@@ -145,9 +145,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
                 if (result.status === "succeeded") {
 
-                    showMessage(
-                        "Payment completed successfully."
-                    );
+                    handlePaymentResult(result);
 
                     await loadPayments();
                 }
@@ -236,6 +234,11 @@ document.addEventListener("DOMContentLoaded", async () => {
                 "Payment completed successfully."
             );
 
+            // Refresh My Orders after a successful payment
+            document.dispatchEvent(
+                new Event("cms:payment-confirmed")
+            );
+
         } else if (payment.status === "failed") {
 
             showMessage(
@@ -278,9 +281,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
 });
-/* 
+/*
  * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
  * Click nbfs://nbhost/SystemFileSystem/Templates/ClientSide/javascript.js to edit this template
  */
-
-

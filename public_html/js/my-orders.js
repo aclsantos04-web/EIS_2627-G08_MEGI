@@ -6,6 +6,7 @@
    "View" opens client_orders.html?order=ID.
    An order made on New Order, or accepted / delivered by a
    courier, shows its new status here when the page loads.
+   The list is also updated after a successful payment.
    ========================================================= */
 
 const ORDER_STATUSES = {
@@ -19,8 +20,11 @@ const ORDER_STATUSES = {
     cancelled: ["Cancelled", "badge-danger"]
 };
 
-(async function () {
+let ordersRequestId = 0;
+
+async function loadOrders() {
     const tableBody = document.getElementById("orderRows");
+    const requestId = ++ordersRequestId;
 
     // Load the orders of the logged-in client from the database
     let orders;
@@ -41,6 +45,8 @@ const ORDER_STATUSES = {
         orders = result.data;                // newest first (sorted by the DAO)
 
     } catch (error) {
+        if (requestId !== ordersRequestId) return;
+
         const row = document.createElement("tr");
         const cell = document.createElement("td");
         cell.colSpan = 6;
@@ -50,6 +56,9 @@ const ORDER_STATUSES = {
         tableBody.replaceChildren(row);
         return;
     }
+
+    // Ignore an older response if a new request has already been made
+    if (requestId !== ordersRequestId) return;
 
     tableBody.replaceChildren();
 
@@ -98,4 +107,9 @@ const ORDER_STATUSES = {
         row.append(statusCell, dateCell, actionCell);
         tableBody.append(row);
     });
-})();
+}
+
+// Refresh the order list after a successful payment (payment-panel.js)
+document.addEventListener("cms:payment-confirmed", loadOrders);
+
+loadOrders();
