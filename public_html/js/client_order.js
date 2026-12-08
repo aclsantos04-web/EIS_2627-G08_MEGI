@@ -254,10 +254,24 @@ document.addEventListener('DOMContentLoaded', () => {
             });
     }
 
+    // Organiza a morada com o concelho primeiro e mantém os restantes detalhes
+    function formatAddress(place) {
+        const address = place.address || {};
+        const municipality = address.municipality || address.county || '';
+        const fullAddress = place.display_name || '';
+
+        if (!municipality) return fullAddress;
+
+        const parts = fullAddress.split(',').map(part => part.trim()).filter(Boolean);
+        const details = parts.filter(part => part.toLowerCase() !== municipality.toLowerCase());
+
+        return details.length > 0 ? municipality + ' — ' + details.join(', ') : municipality;
+    }
+
     function fillAddressFromCoords(lat, lng, targetInput) {
         const originalValue = targetInput.value;
 
-        fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`)
+        fetch(`https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${lat}&lon=${lng}`)
             .then(res => res.json())
             .then(data => {
                 const latField = targetInput === originAddrInput ? originLatInput : destLatInput;
@@ -271,7 +285,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 if (data && data.display_name) {
-                    targetInput.value = data.display_name.split(',').slice(0, 3).join(',');
+                    targetInput.value = formatAddress(data);
                 }
             })
             .catch(() => {});
@@ -327,7 +341,7 @@ document.addEventListener('DOMContentLoaded', () => {
         btnElement.disabled = true;
         suggestionsBox.innerHTML = '';
 
-        const url = `https://nominatim.openstreetmap.org/search?format=json&countrycodes=pt&limit=4&q=${encodeURIComponent(trimmed)}`;
+        const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=pt&limit=4&q=${encodeURIComponent(trimmed)}`;
 
         fetch(url)
             .then(res => res.json())
@@ -368,7 +382,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function selectLocationResult(place, addrInput, latField, lngField, suggestionsBox) {
         latField.value = parseFloat(place.lat).toFixed(4);
         lngField.value = parseFloat(place.lon).toFixed(4);
-        addrInput.value = place.display_name.split(',').slice(0, 3).join(',');
+        addrInput.value = formatAddress(place);
         suggestionsBox.innerHTML = '';
 
         clearFieldError('originLatError', originLatInput);

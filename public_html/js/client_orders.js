@@ -94,8 +94,35 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.title = 'CMS - Order #' + orderId;
     document.getElementById('orderTitle').textContent = 'Order #' + orderId + ' · ' + createdDate;
-    document.getElementById('originValue').textContent = order.origin_address + ' (' + originCoords.join(' ; ') + ')';
-    document.getElementById('destinationValue').textContent = order.dest_address + ' (' + destinationCoords.join(' ; ') + ')';
+
+    // Displays the municipality, detailed address and coordinates
+    function renderAddress(elementId, address, coordinates) {
+        const element = document.getElementById(elementId);
+        const parts = String(address || '').split(' — ');
+
+        element.replaceChildren();
+
+        if (parts.length === 2) {
+            const municipality = document.createElement('strong');
+            municipality.textContent = parts[0];
+
+            const addressDetails = document.createElement('span');
+            addressDetails.textContent = parts[1];
+
+            element.append(municipality, document.createElement('br'), addressDetails);
+        } else {
+            element.textContent = address || '—';
+        }
+
+        const coords = document.createElement('small');
+        coords.className = 'text-muted';
+        coords.textContent = coordinates.join(' ; ');
+
+        element.append(document.createElement('br'), coords);
+    }
+
+    renderAddress('originValue', order.origin_address, originCoords);
+    renderAddress('destinationValue', order.dest_address, destinationCoords);
 
     const courierText = !order.courier_name
         ? (status === 'Cancelled' ? '—' : 'Not assigned yet')
@@ -114,13 +141,44 @@ document.addEventListener('DOMContentLoaded', async () => {
     const productsList = document.getElementById('productsList');
     productsList.innerHTML = '';
 
+    // Detailed information about each product included in the order
     order.products.forEach((product) => {
         const item = document.createElement('li');
         const quantity = Number(product.quantity);
 
-        item.textContent = product.name + ' (' + quantity +
-            (quantity === 1 ? ' unit, ' : ' units, ') +
-            Number(product.weight_kg) + ' kg each)';
+        const name = document.createElement('strong');
+        name.textContent = product.name;
+
+        const category = document.createElement('small');
+        category.className = 'text-muted';
+        category.textContent = 'Category: ' + product.category_name;
+
+        const quantityInfo = document.createElement('small');
+        quantityInfo.textContent = 'Quantity: ' + quantity + (quantity === 1 ? ' unit' : ' units');
+
+        const weightInfo = document.createElement('small');
+        weightInfo.textContent = 'Unit weight: ' + Number(product.weight_kg) + ' kg';
+
+        const volumeInfo = document.createElement('small');
+        volumeInfo.textContent = 'Unit volume: ' + Number(product.volume_m3) + ' m³';
+
+        item.append(name, document.createElement('br'), category);
+
+        // Product description is only shown if available
+        if (product.description) {
+            const description = document.createElement('small');
+            description.className = 'text-muted';
+            description.textContent = product.description;
+            item.append(document.createElement('br'), description);
+        }
+
+        item.append(
+            document.createElement('br'), quantityInfo,
+            document.createElement('br'), weightInfo,
+            document.createElement('br'), volumeInfo
+        );
+
+        item.style.marginBottom = '12px';
 
         productsList.append(item);
     });

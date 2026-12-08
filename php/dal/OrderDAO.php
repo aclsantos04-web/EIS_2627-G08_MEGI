@@ -151,7 +151,48 @@ class OrderDAO
         $stmt = $this->db->prepare($sql);
         $stmt->execute([$clientId]);
 
-        return $stmt->fetchAll();
+        $orders = $stmt->fetchAll();
+
+        if (empty($orders)) {
+            return $orders;
+        }
+
+        // Obtém os produtos associados às encomendas do cliente
+        $sql = "
+            SELECT
+                ol.order_id,
+                p.name,
+                ol.quantity
+            FROM order_line ol
+            INNER JOIN orders o
+                ON o.order_id = ol.order_id
+            INNER JOIN product p
+                ON p.product_id = ol.product_id
+            WHERE o.client_id = ?
+            ORDER BY p.name ASC, p.product_id ASC
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$clientId]);
+
+        // Agrupa os produtos pelo ID da encomenda
+        $productsByOrder = [];
+
+        foreach ($stmt->fetchAll() as $product) {
+            $productsByOrder[$product['order_id']][] = [
+                'name' => $product['name'],
+                'quantity' => $product['quantity']
+            ];
+        }
+
+        // Associa os produtos à respetiva encomenda
+        foreach ($orders as &$order) {
+            $order['products'] = $productsByOrder[$order['order_id']] ?? [];
+        }
+
+        unset($order);
+
+        return $orders;
     }
 
     // Obtém os detalhes de uma encomenda pertencente ao cliente
@@ -202,12 +243,16 @@ class OrderDAO
             SELECT
                 p.product_id,
                 p.name,
+                p.description,
+                c.name AS category_name,
                 p.weight_kg,
                 p.volume_m3,
                 ol.quantity
             FROM order_line ol
             INNER JOIN product p
                 ON p.product_id = ol.product_id
+            INNER JOIN category c
+                ON c.category_id = p.category_id
             WHERE ol.order_id = ?
             ORDER BY p.name ASC
         ";

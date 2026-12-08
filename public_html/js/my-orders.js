@@ -22,6 +22,61 @@ const ORDER_STATUSES = {
 
 let ordersRequestId = 0;
 
+// Displays the address using its stored order
+function createAddressCell(address) {
+    const cell = document.createElement("td");
+    cell.style.whiteSpace = "normal";
+    cell.style.minWidth = "150px";
+
+    const parts = String(address || "").split(" — ");
+
+    // New addresses contain the municipality followed by the detailed address
+    if (parts.length === 2) {
+        const municipality = document.createElement("strong");
+        municipality.textContent = parts[0];
+
+        const details = document.createElement("small");
+        details.className = "text-muted";
+        details.style.display = "block";
+        details.textContent = parts[1];
+
+        cell.append(municipality, details);
+    } else {
+        // Older addresses are displayed without assuming their municipality
+        cell.textContent = address || "—";
+    }
+
+    return cell;
+}
+
+// Shows a compact summary of the products included in the order
+function createProductsCell(products) {
+    const cell = document.createElement("td");
+    cell.style.whiteSpace = "normal";
+    cell.style.minWidth = "120px";
+
+    if (!products || products.length === 0) {
+        cell.textContent = "—";
+        return cell;
+    }
+
+    products.slice(0, 2).forEach(function (product) {
+        const line = document.createElement("div");
+        line.textContent = Number(product.quantity) + " × " + product.name;
+        cell.append(line);
+    });
+
+    if (products.length > 2) {
+        const extra = document.createElement("small");
+        extra.className = "text-muted";
+        const remaining = products.length - 2;
+        extra.textContent = "+" + remaining + (remaining === 1 ? " more product" : " more products");
+        cell.append(extra);
+    }
+
+    return cell;
+}
+
 async function loadOrders() {
     const tableBody = document.getElementById("orderRows");
     const requestId = ++ordersRequestId;
@@ -49,7 +104,7 @@ async function loadOrders() {
 
         const row = document.createElement("tr");
         const cell = document.createElement("td");
-        cell.colSpan = 6;
+        cell.colSpan = 7;
         cell.className = "empty-row";
         cell.textContent = error.message;
         row.append(cell);
@@ -66,7 +121,7 @@ async function loadOrders() {
     if (orders.length === 0) {
         const row = document.createElement("tr");
         const cell = document.createElement("td");
-        cell.colSpan = 6;
+        cell.colSpan = 7;
         cell.className = "empty-row";
         cell.append("You haven't placed any orders yet. ");
         const link = document.createElement("a");
@@ -81,11 +136,15 @@ async function loadOrders() {
     orders.forEach(function (order) {
         const row = document.createElement("tr");
 
-        ["#" + order.order_id, order.origin_address, order.dest_address].forEach(function (text) {
-            const cell = document.createElement("td");
-            cell.textContent = text;
-            row.append(cell);
-        });
+        const idCell = document.createElement("td");
+        idCell.textContent = "#" + order.order_id;
+
+        const dateCell = document.createElement("td");
+        dateCell.textContent = new Date(order.created_at.replace(" ", "T")).toLocaleDateString("en-GB");
+
+        const originCell = createAddressCell(order.origin_address);
+        const destinationCell = createAddressCell(order.dest_address);
+        const productsCell = createProductsCell(order.products);
 
         const statusCell = document.createElement("td");
         const badge = document.createElement("span");
@@ -94,9 +153,6 @@ async function loadOrders() {
         badge.textContent = status[0];
         statusCell.append(badge);
 
-        const dateCell = document.createElement("td");
-        dateCell.textContent = new Date(order.created_at.replace(" ", "T")).toLocaleDateString("en-GB");
-
         const actionCell = document.createElement("td");
         const link = document.createElement("a");
         link.href = "client_orders.html?order=" + order.order_id;
@@ -104,7 +160,7 @@ async function loadOrders() {
         link.textContent = "View";
         actionCell.append(link);
 
-        row.append(statusCell, dateCell, actionCell);
+        row.append(idCell, dateCell, originCell, destinationCell, productsCell, statusCell, actionCell);
         tableBody.append(row);
     });
 }
