@@ -1,10 +1,6 @@
 <!DOCTYPE html>
 <!-- =========================================================
-     admin_dashboard.html — ADMIN DASHBOARD
-     Spec: "Admin ... having access also to a dashboard. This
-     dashboard is responsible for showing statistic information,
-     such as number of couriers, staff, clients, routes status
-     and other operational analytics."
+     admin_dashboard.html — ADMIN DASHBOARD, ANALYTICS & CSV
      ========================================================= -->
 <html lang="en">
 <head>
@@ -14,17 +10,110 @@
 
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/admin_dashboard.css">
-    <!-- Who is logged in: accounts.js (users) + session.js (the logged-in user).
-         Loaded first, so every script on this page can use them. -->
     <script src="js/accounts.js"></script>
     <script src="js/session.js"></script>
+
+    <style>
+        .csv-panel {
+            margin-top: 24px;
+            padding: 24px;
+        }
+        .csv-panel-header {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+        .csv-panel-header h2 {
+            margin: 0;
+            font-size: 18px;
+        }
+        .csv-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 20px;
+            align-items: end;
+        }
+        .csv-field {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .csv-field label {
+            font-size: 13px;
+            font-weight: 600;
+            color: #1e293b;
+        }
+        .csv-field select,
+        .csv-field input[type="file"] {
+            padding: 9px 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            background: #fff;
+            font-size: 14px;
+        }
+        .csv-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .csv-btn {
+            padding: 10px 16px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            border: 1px solid #1B4B91;
+            transition: opacity .15s;
+        }
+        .csv-btn:hover {
+            opacity: 0.9;
+        }
+        .csv-btn:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+        .csv-btn-primary {
+            background: #1B4B91;
+            color: #fff;
+        }
+        .csv-btn-outline {
+            background: #fff;
+            color: #1B4B91;
+        }
+        .csv-feedback {
+            margin-top: 16px;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+        .csv-feedback[hidden] {
+            display: none;
+        }
+        .csv-feedback.success {
+            background: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            color: #065f46;
+        }
+        .csv-feedback.error {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #991b1b;
+        }
+        .csv-feedback ul {
+            margin: 6px 0 0 18px;
+            padding: 0;
+        }
+    </style>
 </head>
 
 <body>
 <div class="app-layout">
 
-    <!-- ===== SIDEBAR (the same on every Admin page) =====
-         class="active" marks the page you are on. -->
+    <!-- ===== SIDEBAR ===== -->
     <nav class="sidebar" aria-label="Admin menu">
         <a href="index.html" class="sidebar-logo" aria-label="CMS – go to homepage">
             <svg viewBox="0 0 64 40" aria-hidden="true">
@@ -40,9 +129,10 @@
         <a href="admin-users.html"><i class="ti ti-users" aria-hidden="true"></i> Users</a>
         <a href="admin_dashboard.html" class="active"><i class="ti ti-layout-dashboard" aria-hidden="true"></i> Dashboard</a>
         <a href="admin-pricing.html">
-    <i class="ti ti-currency-euro" aria-hidden="true"></i>
-    Pricing
-</a><a href="admin_profile.html"><i class="ti ti-user" aria-hidden="true"></i> Profile</a>
+            <i class="ti ti-currency-euro" aria-hidden="true"></i>
+            Pricing
+        </a>
+        <a href="admin_profile.html"><i class="ti ti-user" aria-hidden="true"></i> Profile</a>
         <a href="login.html" class="logout"><i class="ti ti-logout" aria-hidden="true"></i> Log out</a>
     </nav>
 
@@ -51,11 +141,10 @@
 
         <div class="page-header">
             <h1>Dashboard</h1>
-            <!-- Filled by admin_dashboard.js with the month name -->
             <p class="text-muted" id="periodLabel"></p>
         </div>
 
-
+        <!-- ---------- primary KPIs ---------- -->
         <section class="kpi-row" aria-label="Key numbers">
             <div class="card stat-card">
                 <span class="stat-value" id="kpiClients">—</span>
@@ -63,12 +152,12 @@
             </div>
             <div class="card stat-card">
                 <span class="stat-value" id="kpiCouriers">—</span>
-                <span class="stat-label">Couriers</span>
+                <span class="stat-label">Active couriers</span>
+                <span class="stat-note" id="kpiCouriersNote"></span>
             </div>
             <div class="card stat-card">
                 <span class="stat-value" id="kpiStaff">—</span>
                 <span class="stat-label">Staff</span>
-                <!-- Links to the Staff Approvals page when someone is waiting -->
                 <a class="stat-note" id="kpiPendingStaff" href="admin-staff.html">Staff waiting for approval</a>
             </div>
             <div class="card stat-card">
@@ -77,14 +166,14 @@
                 <span class="stat-note" id="kpiCompletedRoutes"></span>
             </div>
             <div class="card stat-card">
-                <span class="stat-value" id="kpiDeliveryTime">—</span>
-                <span class="stat-label">Average delivery time (days)</span>
+                <span class="stat-value" id="kpiMonthlyRevenue">—</span>
+                <span class="stat-label">Monthly revenue</span>
+                <span class="stat-note" id="kpiMonthlyRevenueNote"></span>
             </div>
         </section>
 
-        <!-- ---------- charts ----------
-             <canvas> is an empty drawing area. Chart.js draws inside it. -->
-        <section class="chart-row" aria-label="Charts">
+        <!-- ---------- charts row 1: orders ---------- -->
+        <section class="chart-row" aria-label="Order charts">
             <div class="card">
                 <h2>Orders by status</h2>
                 <div class="chart-box">
@@ -99,8 +188,24 @@
             </div>
         </section>
 
-        <!-- ---------- operational KPIs ---------- -->
-        <section class="kpi-row kpi-row-4" aria-label="Operational indicators">
+        <!-- ---------- charts row 2: fleet & revenue ---------- -->
+        <section class="chart-row" aria-label="Fleet and revenue charts">
+            <div class="card">
+                <h2>Vehicles by type</h2>
+                <div class="chart-box">
+                    <canvas id="vehiclesChart" aria-label="Doughnut chart of approved vehicles by type" role="img"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <h2>Monthly revenue (last 6 months)</h2>
+                <div class="chart-box">
+                    <canvas id="revenueChart" aria-label="Bar chart of monthly revenue" role="img"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- ---------- operational & delivery analytics ---------- -->
+        <section class="kpi-row kpi-row-4" aria-label="Delivery and RTO analytics">
             <div class="card stat-card">
                 <span class="stat-label">Active orders</span>
                 <span class="stat-value" id="kpiActiveOrders">—</span>
@@ -110,6 +215,30 @@
                 <span class="stat-label">Completion rate</span>
                 <span class="stat-value" id="kpiCompletion">—</span>
                 <span class="stat-note" id="kpiCompletionNote"></span>
+            </div>
+            <div class="card stat-card">
+                <span class="stat-label">Delivery speed</span>
+                <span class="stat-value" id="kpiDeliverySpeed">—</span>
+                <span class="stat-note" id="kpiDeliverySpeedNote"></span>
+            </div>
+            <div class="card stat-card">
+                <span class="stat-label">RTO rate</span>
+                <span class="stat-value" id="kpiRtoRate">—</span>
+                <span class="stat-note" id="kpiRtoRateNote"></span>
+            </div>
+        </section>
+
+        <!-- ---------- fleet compliance & capacity ---------- -->
+        <section class="kpi-row kpi-row-4" aria-label="Fleet and compliance indicators">
+            <div class="card stat-card">
+                <span class="stat-label">Approved vehicles</span>
+                <span class="stat-value" id="kpiApprovedVehicles">—</span>
+                <span class="stat-note" id="kpiApprovedVehiclesNote"></span>
+            </div>
+            <div class="card stat-card">
+                <span class="stat-label">RTO extra fees (month)</span>
+                <span class="stat-value" id="kpiRtoRevenue">—</span>
+                <span class="stat-note" id="kpiRtoRevenueNote"></span>
             </div>
             <div class="card stat-card">
                 <span class="stat-label">Expiring documents</span>
@@ -123,14 +252,53 @@
             </div>
         </section>
 
-        <p class="text-muted">Sample test data. In Sprint 2 these values will come from the database.</p>
+        <!-- ---------- CSV IMPORT & EXPORT ---------- -->
+        <section class="card csv-panel" aria-label="CSV Data Import and Export">
+            <div class="csv-panel-header">
+                <div>
+                    <h2>CSV Data Import &amp; Export</h2>
+                    <p class="text-muted" style="margin:4px 0 0;">Export database records or bulk-import Users, Staff, Vehicles, and Orders via CSV.</p>
+                </div>
+            </div>
+
+            <div class="csv-grid">
+                <div class="csv-field">
+                    <label for="csvEntitySelect">1. Select entity</label>
+                    <select id="csvEntitySelect">
+                        <option value="users">Users (Clients &amp; Couriers)</option>
+                        <option value="staff">Staff</option>
+                        <option value="vehicles">Vehicles</option>
+                        <option value="orders">Orders</option>
+                    </select>
+                </div>
+
+                <div class="csv-field">
+                    <label>2. Export or download sample template</label>
+                    <div class="csv-actions">
+                        <button type="button" class="csv-btn csv-btn-outline" id="btnCsvExport">Export CSV</button>
+                        <button type="button" class="csv-btn csv-btn-outline" id="btnCsvTemplate">Sample Template</button>
+                    </div>
+                </div>
+
+                <form id="csvImportForm" class="csv-field">
+                    <label for="csvFileInput">3. Import CSV file</label>
+                    <div class="csv-actions">
+                        <input type="file" id="csvFileInput" accept=".csv,text/csv" required>
+                        <button type="submit" class="csv-btn csv-btn-primary" id="btnCsvImport">Import CSV</button>
+                    </div>
+                </form>
+            </div>
+
+            <div id="csvFeedback" class="csv-feedback" role="status" aria-live="polite" hidden></div>
+        </section>
+
+        <p class="text-muted">Live operational and financial metrics calculated from the database.</p>
     </main>
 </div>
 
 <!-- ===== SCRIPTS ===== -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="js/admin_dashboard.js"></script>
-<!-- Top bar (notifications + user menu), built by js/topbar.js -->
+<script src="js/admin_dashboard.js?v=4"></script>
 <script src="js/topbar.js"
         data-name="Carlos Pinto"
         data-role="Admin"
