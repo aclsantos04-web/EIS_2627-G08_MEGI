@@ -321,7 +321,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
     /* =========================================================
-       2. PACKAGE PRODUCTS MANAGEMENT (STARTS EMPTY + cmsProducts)
+       2. PACKAGE PRODUCTS MANAGEMENT
        ========================================================= */
     const btnAddProduct = document.getElementById('btnAddProduct');
     const productSelect = document.getElementById('productSelect');
@@ -330,49 +330,63 @@ document.addEventListener('DOMContentLoaded', () => {
     const totalWeightDisplay = document.getElementById('totalWeightDisplay');
     const totalVolumeDisplay = document.getElementById('totalVolumeDisplay');
 
-    function loadSavedProductsIntoSelect() {
+    // Função assíncrona porque precisa de esperar pela resposta da API antes de preencher o select
+    async function loadProductsIntoSelect() {
         if (!productSelect) return;
 
-        let savedProducts = [];
         try {
-            // Products of the logged-in client (session.js): each client has their own list
-            const parsed = JSON.parse(localStorage.getItem(userStorageKey('cmsProducts', 'client')) || '[]');
-            if (Array.isArray(parsed)) {
-                savedProducts = parsed;
-            }
-        } catch (err) {
-            console.warn('Could not load saved products from localStorage.', err);
-        }
 
-        // Product A / B / C in the HTML are the demo client's sample
-        // products: a new client only sees the products they registered
-        if (!isDemoUser('client')) {
-            Array.from(productSelect.options).forEach(opt => {
-                if (opt.value !== '') opt.remove();
+            const response = await fetch('api/products.php', {
+                method: 'GET',
+                credentials: 'same-origin'
             });
+
+            const result = await response.json();
+
+            if (!response.ok || !result.ok) {
+                throw new Error(
+                    result.error || 'Could not load products.'
+                );
+            }
+
+            // Limpa as opções existentes
+            productSelect.replaceChildren();
+
+            // Opção inicial
+            const defaultOption = document.createElement('option');
+            defaultOption.value = '';
+            defaultOption.textContent = 'Select Products';
+            defaultOption.disabled = true;
+            defaultOption.selected = true;
+
+            productSelect.appendChild(defaultOption);
+
+            // Adiciona os produtos do cliente vindos da base de dados
+            result.data.forEach(product => {
+
+                const option = document.createElement('option');
+
+                option.value = product.product_id;
+                option.setAttribute('data-name', product.name);
+                option.setAttribute('data-weight', product.weight_kg);
+                option.setAttribute('data-vol', product.volume_m3);
+
+                option.textContent =
+                    `${product.name} (${product.weight_kg} kg | ${product.volume_m3} m³)`;
+
+                productSelect.appendChild(option);
+            });
+
+        } catch (error) {
+
+            console.error('Could not load products.', error);
+
+            showFieldError(
+                'productError',
+                productSelect,
+                'Could not load your products.'
+            );
         }
-
-        const existingValues = new Set(
-            Array.from(productSelect.options).map(opt => opt.value.trim().toLowerCase())
-        );
-
-        savedProducts.forEach(prod => {
-            if (!prod || !prod.name) return;
-            const normalizedName = prod.name.trim().toLowerCase();
-            if (existingValues.has(normalizedName)) return;
-
-            const weight = Number(prod.weight) || 0;
-            const volume = Number(prod.volume) || 0;
-
-            const option = document.createElement('option');
-            option.value = prod.name.trim();
-            option.setAttribute('data-weight', weight);
-            option.setAttribute('data-vol', volume);
-            option.textContent = `${prod.name.trim()} (${weight} kg | ${volume} m³)`;
-
-            productSelect.appendChild(option);
-            existingValues.add(normalizedName);
-        });
     }
 
     // Start with an empty product list
@@ -436,10 +450,12 @@ document.addEventListener('DOMContentLoaded', () => {
         clearFieldError('productError', productQty);
 
         const selectedOption = productSelect.options[productSelect.selectedIndex];
-        const productName = selectedOption.value;
+
+        const productId = Number(selectedOption.value);
+        const productName = selectedOption.getAttribute('data-name');
         const qty = parseInt(productQty.value, 10);
 
-        if (!productName) {
+        if (!productId) {
             showFieldError('productError', productSelect, 'Please select a product from the list.');
             return;
         }
@@ -450,6 +466,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         orderItems.push({
+            productId: productId,
             name: productName,
             weight: parseFloat(selectedOption.getAttribute('data-weight')),
             vol: parseFloat(selectedOption.getAttribute('data-vol')),
@@ -858,7 +875,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Initial empty state render
-    loadSavedProductsIntoSelect();
+    loadProductsIntoSelect();
     renderProductList();
     updateRouteAndMarkers(false);
 });
