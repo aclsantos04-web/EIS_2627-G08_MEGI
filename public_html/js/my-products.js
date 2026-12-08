@@ -1,5 +1,7 @@
 
-/* MY PRODUCTS - LOAD PRODUCTS FROM API */
+/* MY PRODUCTS - LOAD AND DELETE PRODUCTS FROM API */
+/* Fluxo: my-products.js -> GET/DELETE api/products.php -> ProductService.php 
+ * -> ProductDAO.php -> Database.php -> Base de dados cms */
 
 (async function () {
     "use strict";
@@ -73,14 +75,15 @@
             // Actions column
             const actionCell = document.createElement("td");
 
-            const button = document.createElement("button");
+            // View button
+            const viewButton = document.createElement("button");
 
-            button.type = "button";
-            button.className = "btn btn-primary btn-small";
-            button.textContent = "View";
+            viewButton.type = "button";
+            viewButton.className = "btn btn-primary btn-small";
+            viewButton.textContent = "View";
 
             // Show details when View is clicked
-            button.addEventListener("click", function () {
+            viewButton.addEventListener("click", function () {
 
                 document.getElementById("detail-name").textContent =
                     product.name;
@@ -105,7 +108,72 @@
                 });
             });
 
-            actionCell.appendChild(button);
+            // Delete button
+            const deleteButton = document.createElement("button");
+
+            deleteButton.type = "button";
+            deleteButton.className = "btn btn-small";
+            deleteButton.textContent = "Delete";
+
+            // Delete product when Delete is clicked
+            deleteButton.addEventListener("click", async function () {
+
+                const confirmed = confirm(
+                    "Are you sure you want to delete this product?"
+                );
+
+                if (!confirmed) {
+                    return;
+                }
+
+                try {
+
+                    const deleteResponse = await fetch("api/products.php", {
+                        method: "DELETE",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        credentials: "same-origin",
+                        body: JSON.stringify({
+                            product_id: product.product_id
+                        })
+                    });
+
+                    const deleteResult = await deleteResponse.json();
+
+                    // API returned an error
+                    if (!deleteResponse.ok || !deleteResult.ok) {
+                        alert(
+                            deleteResult.error ||
+                            "Could not delete product."
+                        );
+                        return;
+                    }
+
+                    // Remove product from table
+                    row.remove();
+
+                    // Hide details if they were open
+                    details.hidden = true;
+
+                    // If there are no products left, show empty state
+                    if (tableBody.children.length === 0) {
+                        tableContainer.hidden = true;
+                        noProducts.hidden = false;
+                    }
+
+                } catch (error) {
+
+                    console.error("Could not delete product.", error);
+
+                    alert("Could not connect to the server.");
+                }
+
+            });
+
+            actionCell.appendChild(viewButton);
+            actionCell.appendChild(deleteButton);
+
             row.appendChild(actionCell);
 
             tableBody.appendChild(row);
