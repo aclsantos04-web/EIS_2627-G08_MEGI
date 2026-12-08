@@ -1,0 +1,136 @@
+/* =========================================================
+   new-order-location.css — client_new_order.html
+   1. Address boxes with a suggestion list (like Google Maps)
+   2. The map pop-up: "Set as origin" / "Set as destination"
+   ========================================================= */
+
+/* ---------- 1. Address autocomplete ---------- */
+
+.location-help {
+    margin: -6px 0 14px;
+    font-size: 13px;
+}
+
+/* The list is placed relative to the address box */
+.address-autocomplete {
+    position: relative;
+}
+
+.address-search-icon {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-muted, #6B7A90);
+    pointer-events: none;
+}
+
+.address-autocomplete input {
+    padding-left: 34px;
+}
+
+/* Drop-down under the box, on top of everything below it */
+.address-autocomplete .suggestions-list {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 1100;               /* above the Leaflet map */
+    margin: 0;
+    max-height: 290px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
+}
+
+.address-autocomplete .suggestions-list[hidden] {
+    display: none;
+}
+
+.address-autocomplete .suggestion-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 12px;
+}
+
+.address-autocomplete .suggestion-item:last-child {
+    border-bottom: none;
+}
+
+/* Highlighted with the mouse or the arrow keys */
+.address-autocomplete .suggestion-item.active,
+.address-autocomplete .suggestion-item:hover {
+    background-color: var(--primary-light);
+    color: var(--text);
+}
+
+.suggestion-icon {
+    margin-top: 2px;
+    color: var(--text-muted, #6B7A90);
+}
+
+.suggestion-main {
+    font-size: 14px;
+}
+
+.suggestion-main strong {
+    font-weight: 700;
+}
+
+.suggestion-details {
+    font-size: 12px;
+    color: var(--text-muted, #6B7A90);
+    margin-top: 1px;
+}
+
+.address-autocomplete .suggestion-empty {
+    cursor: default;
+    color: var(--text-muted, #6B7A90);
+}
+
+.address-autocomplete .suggestion-empty:hover {
+    background: #ffffff;
+}
+
+
+/* ---------- 2. Map pop-up ---------- */
+
+.map-pick-popup .leaflet-popup-content {
+    margin: 12px 14px;
+}
+
+.map-pick-title {
+    margin: 0 0 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted, #6B7A90);
+}
+
+.map-pick-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    margin-top: 6px;
+    padding: 7px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #ffffff;
+    color: var(--text);
+    cursor: pointer;
+}
+
+.map-pick-origin:hover {
+    background-color: var(--success-bg);
+    border-color: var(--success);
+    color: var(--success);
+}
+
+.map-pick-destination:hover {
+    background-color: var(--danger-bg);
+    border-color: var(--danger);
+    color: var(--danger);
+}

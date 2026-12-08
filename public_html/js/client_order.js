@@ -40,14 +40,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const originAddrInput = document.getElementById('originAddress');
     const destAddrInput = document.getElementById('destAddress');
-    const btnSearchOrigin = document.getElementById('btnSearchOrigin');
-    const btnSearchDest = document.getElementById('btnSearchDest');
     const originSuggestions = document.getElementById('originSuggestions');
     const destSuggestions = document.getElementById('destSuggestions');
-
-    const targetOriginBtn = document.getElementById('targetOriginBtn');
-    const targetDestBtn = document.getElementById('targetDestBtn');
-    const mapHintText = document.getElementById('mapHintText');
     const legendDistance = document.getElementById('legendDistance');
 
     // Start with empty location fields
@@ -55,7 +49,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (el) el.value = '';
     });
 
-    let clickMode = 'origin';
     let currentRouteKm = 0;
 
     // Controla o estado do cálculo da rota
@@ -63,23 +56,6 @@ document.addEventListener('DOMContentLoaded', () => {
     let routeLoading = false;
     let routeRequestId = 0;
     let routeController = null;
-
-    function setClickMode(mode) {
-        clickMode = mode;
-
-        if (mode === 'origin') {
-            targetOriginBtn.classList.add('active-origin');
-            targetDestBtn.classList.remove('active-dest');
-            mapHintText.innerHTML = 'Click on the map to set <strong>Origin</strong>, search an address, or edit coordinates';
-        } else {
-            targetDestBtn.classList.add('active-dest');
-            targetOriginBtn.classList.remove('active-origin');
-            mapHintText.innerHTML = 'Click on the map to set <strong>Destination</strong>, search an address, or edit coordinates';
-        }
-    }
-
-    targetOriginBtn.addEventListener('click', () => setClickMode('origin'));
-    targetDestBtn.addEventListener('click', () => setClickMode('destination'));
 
     const greenIcon = new L.Icon({
         iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-green.png',
@@ -142,7 +118,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (hasOrigin) {
             if (!originMarker) {
-                originMarker = L.marker([oLat, oLng], { icon: greenIcon }).addTo(map).bindPopup('Origin');
+                // Draggable: the client can drag the pin to fine-tune the point
+                originMarker = L.marker([oLat, oLng], { icon: greenIcon, draggable: true, title: 'Origin (drag to adjust)' })
+                    .addTo(map)
+                    .bindPopup('Origin');
+                originMarker.on('dragend', () => {
+                    const point = originMarker.getLatLng();
+                    setMapPoint('origin', point.lat, point.lng);
+                });
             } else {
                 originMarker.setLatLng([oLat, oLng]);
             }
@@ -155,7 +138,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (hasDest) {
             if (!destMarker) {
-                destMarker = L.marker([dLat, dLng], { icon: redIcon }).addTo(map).bindPopup('Destination');
+                destMarker = L.marker([dLat, dLng], { icon: redIcon, draggable: true, title: 'Destination (drag to adjust)' })
+                    .addTo(map)
+                    .bindPopup('Destination');
+                destMarker.on('dragend', () => {
+                    const point = destMarker.getLatLng();
+                    setMapPoint('destination', point.lat, point.lng);
+                });
             } else {
                 destMarker.setLatLng([dLat, dLng]);
             }
@@ -277,147 +266,294 @@ document.addEventListener('DOMContentLoaded', () => {
             .catch(() => {});
     }
 
+    /* ---------- Choosing a point on the map ----------
+       Clicking the map opens a small pop-up at that spot with two
+       buttons: "Set as origin" / "Set as destination". The pins can
+       also be dragged to fine-tune the point. */
+
+    // Puts a point into the origin or destination fields and redraws the route
+    function setMapPoint(kind, lat, lng) {
+        const isOrigin = kind === 'origin';
+        const latField = isOrigin ? originLatInput : destLatInput;
+        const lngField = isOrigin ? originLongInput : destLongInput;
+        const addrField = isOrigin ? originAddrInput : destAddrInput;
+        const prefix = isOrigin ? 'origin' : 'dest';
+
+        latField.value = Number(lat).toFixed(4);
+        lngField.value = Number(lng).toFixed(4);
+        addrField.value = '';
+
+        clearFieldError(prefix + 'LatError', latField);
+        clearFieldError(prefix + 'LongError', lngField);
+        clearFieldError(prefix + 'AddrError', addrField);
+        (isOrigin ? originSuggestions : destSuggestions).replaceChildren();
+
+        // Fill the address box with the name of the place (reverse geocoding)
+        fillAddressFromCoords(latField.value, lngField.value, addrField);
+
+        map.closePopup();
+        updateRouteAndMarkers(false);
+    }
+
+    // One button of the map pop-up
+    function createPickButton(kind, latlng) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'map-pick-btn map-pick-' + kind;
+
+        const dot = document.createElement('span');
+        dot.className = 'dot ' + (kind === 'origin' ? 'dot-green' : 'dot-red');
+
+        button.append(dot, kind === 'origin' ? 'Set as origin' : 'Set as destination');
+        button.addEventListener('click', () => setMapPoint(kind, latlng.lat, latlng.lng));
+        return button;
+    }
+
     map.on('click', (e) => {
-        const lat = e.latlng.lat.toFixed(4);
-        const lng = e.latlng.lng.toFixed(4);
+        const box = document.createElement('div');
+        box.className = 'map-pick';
 
-        if (clickMode === 'origin') {
-            originLatInput.value = lat;
-            originLongInput.value = lng;
-            originAddrInput.value = '';
+        const title = document.createElement('p');
+        title.className = 'map-pick-title';
+        title.textContent = 'Use this point as:';
 
-            clearFieldError('originLatError', originLatInput);
-            clearFieldError('originLongError', originLongInput);
-            clearFieldError('originAddrError', originAddrInput);
+        box.append(
+            title,
+            createPickButton('origin', e.latlng),
+            createPickButton('destination', e.latlng)
+        );
 
-            originSuggestions.innerHTML = '';
-
-            fillAddressFromCoords(lat, lng, originAddrInput);
-            updateRouteAndMarkers(false);
-            setClickMode('destination');
-        } else {
-            destLatInput.value = lat;
-            destLongInput.value = lng;
-            destAddrInput.value = '';
-
-            clearFieldError('destLatError', destLatInput);
-            clearFieldError('destLongError', destLongInput);
-            clearFieldError('destAddrError', destAddrInput);
-
-            destSuggestions.innerHTML = '';
-
-            fillAddressFromCoords(lat, lng, destAddrInput);
-            updateRouteAndMarkers(false);
-            setClickMode('origin');
-        }
+        L.popup({ closeButton: true, className: 'map-pick-popup' })
+            .setLatLng(e.latlng)
+            .setContent(box)
+            .openOn(map);
     });
 
-    function searchAddress(query, addrInput, errorId, latField, lngField, suggestionsBox, btnElement) {
-        clearFieldError(errorId, addrInput);
 
-        const trimmed = query.trim();
+    /* ---------- Address autocomplete ----------
+       Suggestions appear while typing, like Google Maps.
+       They come from Photon (OpenStreetMap data, made for
+       search-as-you-type), limited to Portugal. Arrow keys move
+       through the list, Enter picks one, Esc closes it. */
 
-        if (!trimmed) {
-            showFieldError(errorId, addrInput, 'Please enter an address to search.');
-            return;
+    const PHOTON_URL = 'https://photon.komoot.io/api/';
+    const PORTUGAL_BBOX = '-9.6,36.9,-6.1,42.2';   // west, south, east, north
+    const MIN_CHARACTERS = 3;
+
+    // Main line + details line of a suggestion, e.g. "FEUP" / "Rua Dr. Roberto Frias, Porto"
+    function placeLabel(feature) {
+        const p = feature.properties;
+        const street = p.street ? p.street + (p.housenumber ? ' ' + p.housenumber : '') : '';
+        const main = p.name || street || p.city || p.county || '';
+
+        const details = [];
+        if (street && street !== main) details.push(street);
+        if (p.postcode) details.push(p.postcode);
+        const place = p.city || p.district || p.county;
+        if (place && place !== main) details.push(place);
+
+        return {
+            main: main,
+            details: details.join(', '),
+            full: [main].concat(details.filter(d => d !== p.postcode)).join(', ')
+        };
+    }
+
+    // The main line with the typed text in bold
+    function highlightMatch(text, typed) {
+        const fragment = document.createDocumentFragment();
+        const start = text.toLowerCase().indexOf(typed.toLowerCase());
+
+        if (start === -1 || typed === '') {
+            fragment.append(text);
+            return fragment;
         }
 
-        const originalText = btnElement.textContent;
-        btnElement.textContent = '...';
-        btnElement.disabled = true;
-        suggestionsBox.innerHTML = '';
+        const bold = document.createElement('strong');
+        bold.textContent = text.slice(start, start + typed.length);
+        fragment.append(text.slice(0, start), bold, text.slice(start + typed.length));
+        return fragment;
+    }
 
-        const url = `https://nominatim.openstreetmap.org/search?format=json&countrycodes=pt&limit=4&q=${encodeURIComponent(trimmed)}`;
+    function setupAutocomplete(input, box, latField, lngField, errorId) {
+        let results = [];
+        let activeIndex = -1;
+        let timer = null;
+        let controller = null;
 
-        fetch(url)
-            .then(res => res.json())
-            .then(results => {
-                if (addrInput.value.trim() !== trimmed) return;
+        // Accessibility: screen readers announce it as a list of suggestions
+        input.setAttribute('role', 'combobox');
+        input.setAttribute('aria-autocomplete', 'list');
+        input.setAttribute('aria-expanded', 'false');
+        input.setAttribute('aria-controls', box.id);
+        box.setAttribute('role', 'listbox');
 
-                if (!results || results.length === 0) {
-                    showFieldError(errorId, addrInput, 'No address found in Portugal. Try adding the city (e.g. "Aliados, Porto").');
-                    return;
+        function close() {
+            results = [];
+            activeIndex = -1;
+            box.replaceChildren();
+            box.hidden = true;
+            input.setAttribute('aria-expanded', 'false');
+        }
+
+        function showMessage(text) {
+            box.replaceChildren();
+            const item = document.createElement('div');
+            item.className = 'suggestion-item suggestion-empty';
+            item.textContent = text;
+            box.append(item);
+            box.hidden = false;
+        }
+
+        function render(typed) {
+            box.replaceChildren();
+
+            results.forEach((feature, index) => {
+                const label = placeLabel(feature);
+                const item = document.createElement('div');
+                item.className = 'suggestion-item';
+                item.id = box.id + '-' + index;
+                item.setAttribute('role', 'option');
+
+                const icon = document.createElement('i');
+                icon.className = 'ti ti-map-pin suggestion-icon';
+                icon.setAttribute('aria-hidden', 'true');
+
+                const text = document.createElement('div');
+                const main = document.createElement('div');
+                main.className = 'suggestion-main';
+                main.append(highlightMatch(label.main, typed));
+                text.append(main);
+
+                if (label.details) {
+                    const details = document.createElement('div');
+                    details.className = 'suggestion-details';
+                    details.textContent = label.details;
+                    text.append(details);
                 }
 
-                if (results.length === 1) {
-                    selectLocationResult(results[0], addrInput, latField, lngField, suggestionsBox);
-                    return;
-                }
+                item.append(icon, text);
 
-                results.forEach(place => {
-                    const item = document.createElement('div');
-                    item.className = 'suggestion-item';
-                    item.textContent = place.display_name;
-
-                    item.addEventListener('click', () => {
-                        selectLocationResult(place, addrInput, latField, lngField, suggestionsBox);
-                    });
-
-                    suggestionsBox.appendChild(item);
+                // mousedown (not click) runs before the input loses focus
+                item.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    choose(index);
                 });
-            })
-            .catch(() => {
-                showFieldError(errorId, addrInput, 'Unable to reach the address search service right now.');
-            })
-            .finally(() => {
-                btnElement.textContent = originalText;
-                btnElement.disabled = false;
+                item.addEventListener('mousemove', () => setActive(index));
+
+                box.append(item);
             });
-    }
 
-    function selectLocationResult(place, addrInput, latField, lngField, suggestionsBox) {
-        latField.value = parseFloat(place.lat).toFixed(4);
-        lngField.value = parseFloat(place.lon).toFixed(4);
-        addrInput.value = place.display_name.split(',').slice(0, 3).join(',');
-        suggestionsBox.innerHTML = '';
-
-        clearFieldError('originLatError', originLatInput);
-        clearFieldError('originLongError', originLongInput);
-        clearFieldError('destLatError', destLatInput);
-        clearFieldError('destLongError', destLongInput);
-
-        if (addrInput === originAddrInput) {
-            clearFieldError('originAddrError', originAddrInput);
-        } else {
-            clearFieldError('destAddrError', destAddrInput);
+            box.hidden = false;
+            input.setAttribute('aria-expanded', 'true');
         }
 
-        updateRouteAndMarkers(true);
-    }
+        function setActive(index) {
+            activeIndex = index;
+            Array.from(box.children).forEach((item, i) => {
+                item.classList.toggle('active', i === index);
+            });
+            if (index >= 0) {
+                input.setAttribute('aria-activedescendant', box.id + '-' + index);
+            }
+        }
 
-    btnSearchOrigin.addEventListener('click', () => {
-        searchAddress(originAddrInput.value, originAddrInput, 'originAddrError', originLatInput, originLongInput, originSuggestions, btnSearchOrigin);
-    });
+        function choose(index) {
+            const feature = results[index];
+            if (!feature) return;
 
-    btnSearchDest.addEventListener('click', () => {
-        searchAddress(destAddrInput.value, destAddrInput, 'destAddrError', destLatInput, destLongInput, destSuggestions, btnSearchDest);
-    });
+            // GeoJSON gives [longitude, latitude]
+            const lng = feature.geometry.coordinates[0];
+            const lat = feature.geometry.coordinates[1];
 
-    originAddrInput.addEventListener('input', () => {
-        clearFieldError('originAddrError', originAddrInput);
-        originLatInput.value = '';
-        originLongInput.value = '';
-        originSuggestions.innerHTML = '';
-        updateRouteAndMarkers(false);
-    });
+            latField.value = lat.toFixed(4);
+            lngField.value = lng.toFixed(4);
+            input.value = placeLabel(feature).full;
 
-    destAddrInput.addEventListener('input', () => {
-        clearFieldError('destAddrError', destAddrInput);
-        destLatInput.value = '';
-        destLongInput.value = '';
-        destSuggestions.innerHTML = '';
-        updateRouteAndMarkers(false);
-    });
+            close();
+            clearFieldError(errorId, input);
+            clearFieldError(latField.id + 'Error', latField);
+            clearFieldError(lngField.id + 'Error', lngField);
 
-    [originAddrInput, destAddrInput].forEach((input, idx) => {
+            updateRouteAndMarkers(true);
+        }
+
+        function fetchSuggestions(typed) {
+            if (controller) controller.abort();
+            controller = new AbortController();
+
+            const url = PHOTON_URL + '?q=' + encodeURIComponent(typed) +
+                '&limit=5&lang=en&bbox=' + PORTUGAL_BBOX;
+
+            fetch(url, { signal: controller.signal })
+                .then(res => {
+                    if (!res.ok) throw new Error('Search unavailable');
+                    return res.json();
+                })
+                .then(data => {
+                    if (input.value.trim() !== typed) return;    // the text changed meanwhile
+
+                    results = (data.features || []).filter(f => placeLabel(f).main !== '');
+                    activeIndex = -1;
+
+                    if (results.length === 0) {
+                        showMessage('No matching address in Portugal. Try adding the city (e.g. "Aliados, Porto").');
+                        return;
+                    }
+                    render(typed);
+                })
+                .catch(error => {
+                    if (error.name === 'AbortError') return;
+                    showMessage('The address search is unavailable right now. You can click the map instead.');
+                });
+        }
+
+        // Typing: the old point no longer matches, so clear it and suggest new ones
+        input.addEventListener('input', () => {
+            clearFieldError(errorId, input);
+            latField.value = '';
+            lngField.value = '';
+            updateRouteAndMarkers(false);
+
+            clearTimeout(timer);
+            const typed = input.value.trim();
+
+            if (typed.length < MIN_CHARACTERS) {
+                if (controller) controller.abort();
+                close();
+                return;
+            }
+
+            // Wait until the user pauses typing (fewer requests to the service)
+            timer = setTimeout(() => fetchSuggestions(typed), 300);
+        });
+
         input.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
+            const open = !box.hidden && results.length > 0;
+
+            if (e.key === 'ArrowDown' && open) {
                 e.preventDefault();
-                if (idx === 0) btnSearchOrigin.click();
-                else btnSearchDest.click();
+                setActive((activeIndex + 1) % results.length);
+            } else if (e.key === 'ArrowUp' && open) {
+                e.preventDefault();
+                setActive(activeIndex <= 0 ? results.length - 1 : activeIndex - 1);
+            } else if (e.key === 'Enter') {
+                e.preventDefault();                               // never submit the order form
+                if (open) choose(activeIndex >= 0 ? activeIndex : 0);
+            } else if (e.key === 'Escape') {
+                close();
             }
         });
-    });
+
+        // Clicking elsewhere closes the list
+        input.addEventListener('blur', () => setTimeout(close, 150));
+
+        close();
+    }
+
+    setupAutocomplete(originAddrInput, originSuggestions, originLatInput, originLongInput, 'originAddrError');
+    setupAutocomplete(destAddrInput, destSuggestions, destLatInput, destLongInput, 'destAddrError');
+
 
     let coordinateTimer = null;
 
