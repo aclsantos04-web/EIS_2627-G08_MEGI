@@ -12,6 +12,8 @@
     <link rel="stylesheet" href="css/style.css">
     <!-- Client Specific CSS -->
     <link rel="stylesheet" href="css/client.css">
+    <!-- Address suggestions and the map's "Set as origin / destination" pop-up -->
+    <link rel="stylesheet" href="css/new-order-location.css">
     <!-- Who is logged in: accounts.js (users) + session.js (the logged-in user).
          Loaded first, so every script on this page can use them. -->
     <script src="js/accounts.js"></script>
@@ -84,25 +86,19 @@
                 <section class="card location-card">
                     <div class="location-header-row">
                         <h3>Select Location</h3>
-                        <div class="map-target-switch" role="group" aria-label="Map click target">
-                            <button type="button" id="targetOriginBtn" class="target-pill active-origin">
-                                <span class="dot dot-green"></span> Set Origin
-                            </button>
-                            <button type="button" id="targetDestBtn" class="target-pill">
-                                <span class="dot dot-red"></span> Set Destination
-                            </button>
-                        </div>
                     </div>
+                    <p class="text-muted location-help">Type an address and pick a suggestion, or click the map.</p>
                     
                     <!-- ORIGIN -->
                     <div class="coords-section">
                         <div class="coords-subtitle">Origin</div>
-                        <div class="address-search-row">
-                            <input type="text" id="originAddress" aria-label="Search origin address" placeholder="Search origin address (e.g. FEUP, Porto)" autocomplete="off">
-                            <button type="button" id="btnSearchOrigin" class="btn btn-secondary btn-small">Search</button>
+                        <!-- Suggestions appear under the box while typing (client_order.js) -->
+                        <div class="address-search-row address-autocomplete">
+                            <i class="ti ti-search address-search-icon" aria-hidden="true"></i>
+                            <input type="text" id="originAddress" aria-label="Origin address" placeholder="Origin address (e.g. FEUP, Porto)" autocomplete="off">
+                            <div id="originSuggestions" class="suggestions-list" hidden></div>
                         </div>
                         <small class="error-message" id="originAddrError"></small>
-                        <div id="originSuggestions" class="suggestions-list"></div>
 
                         <div class="coords-row">
                             <div class="input-block">
@@ -121,12 +117,12 @@
                     <!-- DESTINATION -->
                     <div class="coords-section">
                         <div class="coords-subtitle">Destination</div>
-                        <div class="address-search-row">
-                            <input type="text" id="destAddress" aria-label="Search destination address" placeholder="Search destination address (e.g. Aliados, Porto)" autocomplete="off">
-                            <button type="button" id="btnSearchDest" class="btn btn-secondary btn-small">Search</button>
+                        <div class="address-search-row address-autocomplete">
+                            <i class="ti ti-search address-search-icon" aria-hidden="true"></i>
+                            <input type="text" id="destAddress" aria-label="Destination address" placeholder="Destination address (e.g. Aliados, Porto)" autocomplete="off">
+                            <div id="destSuggestions" class="suggestions-list" hidden></div>
                         </div>
                         <small class="error-message" id="destAddrError"></small>
-                        <div id="destSuggestions" class="suggestions-list"></div>
 
                         <div class="coords-row">
                             <div class="input-block">
@@ -154,7 +150,7 @@
                         </div>
                     </div>
                     <div class="map-footer-hint">
-                        <p class="text-muted" id="mapHintText">Click on the map to set <strong>Origin</strong>, search an address, or edit coordinates</p>
+                        <p class="text-muted" id="mapHintText">Click anywhere on the map to set it as the <strong>origin</strong> or <strong>destination</strong>. Drag a pin to adjust it.</p>
                     </div>
                 </section>
 
