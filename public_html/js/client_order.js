@@ -712,7 +712,8 @@ document.addEventListener('DOMContentLoaded', () => {
        ========================================================= */
     const orderForm = document.getElementById('orderForm');
 
-    orderForm.addEventListener('submit', (e) => {
+    // Função assíncrona porque precisa de esperar pela resposta da API ao criar a encomenda
+    orderForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         let isValid = true;
 
@@ -782,96 +783,96 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        if (typeof createOrder === 'function') {
+        const { totalWeight } = getCargoTotals();
 
-            const placeName = (inputId, lat, long) => {
+        const distanceFee =
+            currentRouteKm > 300 ? 10 :
+            currentRouteKm > 100 ? 6 :
+            currentRouteKm > 0 ? 3 : 0;
 
-                const input =
-                    document.getElementById(inputId);
+        const price =
+            (4.50 + 0.90 * totalWeight + distanceFee) *
+            SERVICE_CONFIG[selectedService].multiplier;
 
-                const text =
-                    input ? input.value.trim() : '';
+        try {
 
-                return text !== ''
-                    ? text.split(',')[0]
-                    : lat + ', ' + long;
-            };
+            const response = await fetch('api/orders.php', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
 
-            const { totalWeight } = getCargoTotals();
+                    delivery_type_id:
+                        SERVICE_CONFIG[selectedService].id,
 
-            const distanceFee =
-                currentRouteKm > 300 ? 10 :
-                currentRouteKm > 100 ? 6 :
-                currentRouteKm > 0 ? 3 : 0;
+                    /*
+                     * PROVISÓRIO:
+                     * 2 é a tarifa atualmente ativa no seed.sql.
+                     * Mais tarde será obtida pelo backend através
+                     * do PricingService.
+                     */
+                    tariff_id: 2,
 
-            const price =
-                (4.50 + 0.90 * totalWeight + distanceFee) *
-                SERVICE_CONFIG[selectedService].multiplier;
+                    origin_address:
+                        originAddrInput.value.trim(),
 
-            createOrder({
+                    origin_lat:
+                        Number(originLat),
 
-                // the logged-in client (session.js)
-                client: getPageUser('client').name,
+                    origin_long:
+                        Number(originLong),
 
-                clientUsername:
-                    getPageUser('client').username,
+                    dest_address:
+                        destAddrInput.value.trim(),
 
-                origin:
-                    placeName(
-                        'originAddress',
-                        originLat,
-                        originLong
-                    ),
+                    dest_lat:
+                        Number(destLat),
 
-                originCoords: [
-                    Number(originLat),
-                    Number(originLong)
-                ],
+                    dest_long:
+                        Number(destLong),
 
-                destination:
-                    placeName(
-                        'destAddress',
-                        destLat,
-                        destLong
-                    ),
+                    distance_km:
+                        currentRouteKm,
 
-                destinationCoords: [
-                    Number(destLat),
-                    Number(destLong)
-                ],
+                    price:
+                        Math.round(price * 100) / 100,
 
-                // The SAME distance the price was calculated with
-                // (the road route from OSRM, or the straight line
-                // if the route couldn't be loaded), so the order's
-                // distance always explains its price
-                distanceKm: currentRouteKm,
+                    products:
+                        orderItems.map(item => ({
+                            product_id: item.productId,
+                            quantity: item.quantity
+                        })),
 
-                service: selectedService,
-
-                price:
-                    Math.round(price * 100) / 100,
-
-                products:
-                    orderItems.map(
-                        item => [
-                            item.name,
-                            item.quantity,
-                            item.weight,
-                            item.vol
-                        ]
-                    ),
-
-                // Delivery notes (optional):
-                // shown on Order Details and to the courier
-                notes:
-                    document
-                        .getElementById('orderNotes')
-                        .value
-                        .trim()
+                    notes:
+                        document
+                            .getElementById('orderNotes')
+                            .value
+                            .trim()
+                })
             });
-        }
 
-        window.location.href = 'my-orders.html';
+            const result = await response.json();
+
+            if (!response.ok || !result.ok) {
+                throw new Error(
+                    result.error || 'Could not create order.'
+                );
+            }
+
+            window.location.href = 'my-orders.html';
+
+        } catch (error) {
+
+            console.error('Could not create order.', error);
+
+            showFieldError(
+                'serviceError',
+                null,
+                error.message
+            );
+        }
     });
 
     // Initial empty state render
