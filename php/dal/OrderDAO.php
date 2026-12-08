@@ -22,6 +22,30 @@ class OrderDAO
     }
 
 
+    // Inicia uma transação na base de dados 
+    // (conjunto de operações na base de dados que devem ser executadas como se fossem uma única operação)
+    public function beginTransaction(): void
+    {
+        $this->db->beginTransaction();
+    }
+
+
+    // Confirma as operações realizadas na transação, confirma e guarda as alterações.
+    public function commit(): void
+    {
+        $this->db->commit();
+    }
+
+
+    // 	Desfaz as alterações caso ocorra um erro.
+    public function rollback(): void
+    {
+        if ($this->db->inTransaction()) {
+            $this->db->rollBack();
+        }
+    }
+
+
     // Cria uma encomenda e devolve o ID criado
     public function create(
         int $clientId,
