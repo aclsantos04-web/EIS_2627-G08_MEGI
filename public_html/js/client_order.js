@@ -485,18 +485,89 @@ document.addEventListener('DOMContentLoaded', () => {
     // Start with no service pre-selected
     let selectedService = null;
 
-    const SERVICE_CONFIG = {
-        'Standard': { multiplier: 1.0, eta: '2 – 3 business days', priceEl: priceStandardEl },
-        'Express':  { multiplier: 1.5, eta: 'Next business day',   priceEl: priceExpressEl },
-        'Same Day': { multiplier: 2.2, eta: '4 – 6 hours',         priceEl: priceSameDayEl }
-    };
+    // Tipos de entrega carregados da base de dados
+    const SERVICE_CONFIG = {};
+
+    // Carrega os tipos de entrega através da API
+    async function loadDeliveryTypes() {
+
+        try {
+
+            const response = await fetch('api/delivery-types.php', {
+                method: 'GET',
+                credentials: 'same-origin'
+            });
+
+            const result = await response.json();
+
+            if (!response.ok || !result.ok) {
+                throw new Error(result.error || 'Could not load delivery types.');
+            }
+
+            result.data.forEach(deliveryType => {
+
+                // Liga cada serviço ao elemento onde o preço é apresentado
+                let priceElement = null;
+
+                if (deliveryType.name === 'Standard') {
+                    priceElement = priceStandardEl;
+                } else if (deliveryType.name === 'Express') {
+                    priceElement = priceExpressEl;
+                } else if (deliveryType.name === 'Same Day') {
+                    priceElement = priceSameDayEl;
+                }
+
+                // Guarda os dados recebidos da base de dados
+                SERVICE_CONFIG[deliveryType.name] = {
+                    id: Number(deliveryType.dtype_id),
+                    multiplier: Number(deliveryType.price_multiplier),
+                    eta: deliveryType.estimated_time,
+                    priceEl: priceElement
+                };
+
+                // Atualiza o estimated time apresentado no cartão
+                serviceCards.forEach(card => {
+
+                    if (card.getAttribute('data-service') === deliveryType.name) {
+
+                        card.setAttribute('data-dtype-id', deliveryType.dtype_id);
+
+                        const etaElement = card.querySelector('.service-eta strong');
+
+                        if (etaElement) {
+                            etaElement.textContent = deliveryType.estimated_time;
+                        }
+                    }
+                });
+            });
+
+            updateServicePricing();
+
+        } catch (error) {
+
+            console.error('Could not load delivery types.', error);
+
+            if (serviceLockedHint) {
+                serviceLockedHint.hidden = false;
+                serviceLockedHint.textContent = 'Could not load delivery services.';
+            }
+        }
+    }
+
+    loadDeliveryTypes();
 
     function hasValidInputsForPricing() {
         const oLat = parseFloat(originLatInput.value);
         const oLng = parseFloat(originLongInput.value);
         const dLat = parseFloat(destLatInput.value);
         const dLng = parseFloat(destLongInput.value);
-        return orderItems.length > 0 && !isNaN(oLat) && !isNaN(oLng) && !isNaN(dLat) && !isNaN(dLng);
+
+        return Object.keys(SERVICE_CONFIG).length > 0 &&
+               orderItems.length > 0 &&
+               !isNaN(oLat) &&
+               !isNaN(oLng) &&
+               !isNaN(dLat) &&
+               !isNaN(dLng);
     }
 
     function updateServicePricing() {
@@ -525,38 +596,74 @@ document.addEventListener('DOMContentLoaded', () => {
         const standardPrice = 4.50 + (0.90 * totalWeight) + distanceFee;
 
         const prices = {};
+
         Object.keys(SERVICE_CONFIG).forEach(name => {
-            const calculated = standardPrice * SERVICE_CONFIG[name].multiplier;
+
+            const calculated =
+                standardPrice * SERVICE_CONFIG[name].multiplier;
+
             prices[name] = calculated;
+
             if (SERVICE_CONFIG[name].priceEl) {
-                SERVICE_CONFIG[name].priceEl.textContent = `€${calculated.toFixed(2)}`;
+                SERVICE_CONFIG[name].priceEl.textContent =
+                    `€${calculated.toFixed(2)}`;
             }
         });
 
-        if (summaryDistanceEl) summaryDistanceEl.textContent = `${currentRouteKm} km`;
+        if (summaryDistanceEl) {
+            summaryDistanceEl.textContent = `${currentRouteKm} km`;
+        }
+
         if (selectedService && SERVICE_CONFIG[selectedService]) {
-            if (summaryEtaEl) summaryEtaEl.textContent = SERVICE_CONFIG[selectedService].eta;
-            if (summaryPriceEl) summaryPriceEl.textContent = `€${prices[selectedService].toFixed(2)}`;
+
+            if (summaryEtaEl) {
+                summaryEtaEl.textContent =
+                    SERVICE_CONFIG[selectedService].eta;
+            }
+
+            if (summaryPriceEl) {
+                summaryPriceEl.textContent =
+                    `€${prices[selectedService].toFixed(2)}`;
+            }
+
         } else {
-            if (summaryEtaEl) summaryEtaEl.textContent = 'Select a service';
-            if (summaryPriceEl) summaryPriceEl.textContent = '€--.--';
+
+            if (summaryEtaEl) {
+                summaryEtaEl.textContent = 'Select a service';
+            }
+
+            if (summaryPriceEl) {
+                summaryPriceEl.textContent = '€--.--';
+            }
         }
     }
 
     function selectDeliveryService(serviceName) {
-        if (!hasValidInputsForPricing()) return;
+
+        if (!hasValidInputsForPricing()) {
+            return;
+        }
 
         selectedService = serviceName;
+
         clearFieldError('serviceError', null);
 
         serviceCards.forEach(card => {
-            const isMatch = card.getAttribute('data-service') === serviceName;
+
+            const isMatch =
+                card.getAttribute('data-service') === serviceName;
+
             card.classList.toggle('selected', isMatch);
         });
 
         serviceButtons.forEach(btn => {
-            const isMatch = btn.getAttribute('data-service') === serviceName;
-            btn.textContent = isMatch ? '✓ Selected' : 'Select';
+
+            const isMatch =
+                btn.getAttribute('data-service') === serviceName;
+
+            btn.textContent =
+                isMatch ? '✓ Selected' : 'Select';
+
             btn.classList.toggle('is-selected', isMatch);
         });
 
@@ -565,13 +672,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Ensure no card starts visually selected
     serviceCards.forEach(card => {
+
         card.classList.remove('selected');
+
         card.addEventListener('click', () => {
-            selectDeliveryService(card.getAttribute('data-service'));
+
+            selectDeliveryService(
+                card.getAttribute('data-service')
+            );
         });
     });
 
     serviceButtons.forEach(btn => {
+
         btn.textContent = 'Select';
         btn.classList.remove('is-selected');
     });
@@ -639,42 +752,105 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (!selectedService) {
-            showFieldError('serviceError', null, 'Please select a delivery service (Standard, Express, or Same Day).');
+            showFieldError(
+                'serviceError',
+                null,
+                'Please select a delivery service.'
+            );
+
             isValid = false;
         }
 
-        if (!isValid) return;
+        if (!isValid) {
+            return;
+        }
 
         if (typeof createOrder === 'function') {
+
             const placeName = (inputId, lat, long) => {
-                const input = document.getElementById(inputId);
-                const text = input ? input.value.trim() : '';
-                return text !== '' ? text.split(',')[0] : lat + ', ' + long;
+
+                const input =
+                    document.getElementById(inputId);
+
+                const text =
+                    input ? input.value.trim() : '';
+
+                return text !== ''
+                    ? text.split(',')[0]
+                    : lat + ', ' + long;
             };
+
             const { totalWeight } = getCargoTotals();
+
             const distanceFee =
                 currentRouteKm > 300 ? 10 :
                 currentRouteKm > 100 ? 6 :
                 currentRouteKm > 0 ? 3 : 0;
-            const price = (4.50 + 0.90 * totalWeight + distanceFee) * SERVICE_CONFIG[selectedService].multiplier;
+
+            const price =
+                (4.50 + 0.90 * totalWeight + distanceFee) *
+                SERVICE_CONFIG[selectedService].multiplier;
 
             createOrder({
+
                 // the logged-in client (session.js)
                 client: getPageUser('client').name,
-                clientUsername: getPageUser('client').username,
-                origin: placeName('originAddress', originLat, originLong),
-                originCoords: [Number(originLat), Number(originLong)],
-                destination: placeName('destAddress', destLat, destLong),
-                destinationCoords: [Number(destLat), Number(destLong)],
-                // The SAME distance the price was calculated with (the road route
-                // from OSRM, or the straight line if the route couldn't be loaded),
-                // so the order's distance always explains its price
+
+                clientUsername:
+                    getPageUser('client').username,
+
+                origin:
+                    placeName(
+                        'originAddress',
+                        originLat,
+                        originLong
+                    ),
+
+                originCoords: [
+                    Number(originLat),
+                    Number(originLong)
+                ],
+
+                destination:
+                    placeName(
+                        'destAddress',
+                        destLat,
+                        destLong
+                    ),
+
+                destinationCoords: [
+                    Number(destLat),
+                    Number(destLong)
+                ],
+
+                // The SAME distance the price was calculated with
+                // (the road route from OSRM, or the straight line
+                // if the route couldn't be loaded), so the order's
+                // distance always explains its price
                 distanceKm: currentRouteKm,
+
                 service: selectedService,
-                price: Math.round(price * 100) / 100,
-                products: orderItems.map((item) => [item.name, item.quantity, item.weight, item.vol]),
-                // Delivery notes (optional): shown on Order Details and to the courier
-                notes: document.getElementById('orderNotes').value.trim()
+
+                price:
+                    Math.round(price * 100) / 100,
+
+                products:
+                    orderItems.map(
+                        item => [
+                            item.name,
+                            item.quantity,
+                            item.weight,
+                            item.vol
+                        ]
+                    ),
+
+                // Delivery notes (optional):
+                // shown on Order Details and to the courier
+                notes:
+                    document
+                        .getElementById('orderNotes')
+                        .value
+                        .trim()
             });
         }
 

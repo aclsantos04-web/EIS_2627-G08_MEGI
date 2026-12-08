@@ -5,7 +5,7 @@
  * client_order.js -> GET api/delivery-types.php -> DeliveryTypeDAO.php -> Database.php -> cms
  */
 
-// Buscar a autenticação na pasta api/pasta deste mesmo ficheiro
+// Buscar as funções de autenticação na pasta api/pasta deste mesmo ficheiro
 //  e o DAO responsável pelos tipos de entrega
 
 require_once __DIR__ . '/_auth.php';
