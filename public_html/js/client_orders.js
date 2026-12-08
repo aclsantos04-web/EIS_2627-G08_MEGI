@@ -160,6 +160,58 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         rtoInfo.append(title, reason, fee);
         productsList.parentElement.append(rtoInfo);
+
+        // Status of the additional RTO payment
+        const paymentInfo = document.createElement('p');
+        paymentInfo.className = 'info-value';
+        paymentInfo.textContent = 'Checking payment status...';
+
+        rtoInfo.append(paymentInfo);
+
+        try {
+            const response = await fetch('api/rto_payment.php?order_id=' + encodeURIComponent(orderId), {
+                method: 'GET',
+                credentials: 'same-origin',
+                cache: 'no-store'
+            });
+
+            const result = await response.json();
+
+            if (!response.ok || !result.ok) {
+                throw new Error(result.error || 'Could not load payment status.');
+            }
+
+            const paymentStatus = result.data.payment_status;
+            const badge = document.createElement('span');
+
+            if (paymentStatus === 'succeeded') {
+                badge.className = 'badge badge-success';
+                badge.textContent = 'Payment Confirmed';
+            } else if (paymentStatus === 'not_required') {
+                badge.className = 'badge badge-info';
+                badge.textContent = 'No Additional Payment Required';
+            } else if (paymentStatus === 'pending') {
+                badge.className = 'badge badge-warning';
+                badge.textContent = 'Payment Pending';
+            } else {
+                badge.className = 'badge badge-danger';
+                badge.textContent = 'Awaiting Payment';
+            }
+
+            paymentInfo.replaceChildren(badge);
+
+            // The additional fee can be paid through My Orders (WP1)
+            if (status === 'RTO Hold' && ['pending', 'unpaid'].includes(paymentStatus)) {
+                const paymentLink = document.createElement('a');
+                paymentLink.href = 'my-orders.html';
+                paymentLink.className = 'btn btn-primary btn-small';
+                paymentLink.textContent = 'Go to Payments';
+                rtoInfo.append(paymentLink);
+            }
+
+        } catch (error) {
+            paymentInfo.textContent = 'Payment status unavailable.';
+        }
     }
 
     renderStatusSteps(status);
