@@ -181,6 +181,13 @@ button, input, select {
     margin-top: 5px;
 }
 
+.stat-sublabel {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 4px;
+    line-height: 1.35;
+}
+
 .demo-figure {
     font-size: 11px;
     color: #697c90;
@@ -743,12 +750,7 @@ button, input, select {
 
 <!-- Top bar and footer shared by all public pages -->
 <link rel="stylesheet" href="css/public-header.css">
-
 <link rel="stylesheet" href="css/cms-footer.css">
-
-
-
-
 
 </head>
 
@@ -756,18 +758,14 @@ button, input, select {
 
 <div class="page">
 
-<!-- ================= EVALUATION STRIP =================
-     For the teachers: a slim link above the top bar, on every
-     public page. Styles: css/public-header.css (section "Evaluation strip"). -->
+<!-- ================= EVALUATION STRIP ================= -->
 <a href="evaluation-index.html" class="eval-strip">
     <span class="eval-strip-icon" aria-hidden="true">🎓</span>
     <span class="eval-strip-text"><strong>Evaluating this project?</strong> Click here to go to the Evaluation Index</span>
     <span class="eval-strip-arrow" aria-hidden="true">→</span>
 </a>
 
-<!-- ================= TOP BAR =================
-     The same bar on every public page (styles: css/public-header.css).
-     aria-current="page" marks where you are (blue gradient). -->
+<!-- ================= TOP BAR ================= -->
 <header class="public-header">
     <a href="cms-home.html" class="public-logo" aria-label="CMS – go to homepage">
         <svg viewBox="0 0 64 40" aria-hidden="true">
@@ -791,8 +789,6 @@ button, input, select {
         <a href="register.html" class="public-btn public-btn-outline">Get Started</a>
     </div>
 </header>
-
-
 
 
 <!-- 1. HERO -->
@@ -819,8 +815,6 @@ button, input, select {
 
         <div class="hero-actions">
 
-            <!-- Opens the login page at the demo accounts (#demo),
-                 so anyone can try each role in one click -->
             <a href="login.html#demo" class="btn btn-primary">
                 Try the demo →
             </a>
@@ -846,28 +840,18 @@ button, input, select {
 </section>
 
 
-<!-- 2. KPI CARDS -->
+<!-- 2. LIVE PUBLIC KPI CARDS (from api/public_stats.php, no login required) -->
 
-<section class="stats" aria-label="CMS statistics">
+<section class="stats" aria-label="CMS live public statistics">
 
     <article class="stat-card reveal">
 
         <img src="images/package.svg" alt="">
 
         <div>
-            <div class="stat-number" data-target="12480">0</div>
-            <div class="stat-label">Deliveries this year</div>
-        </div>
-
-    </article>
-
-    <article class="stat-card reveal">
-
-        <img src="images/truck.svg" alt="">
-
-        <div>
-            <div class="stat-number" data-target="27">0</div>
-            <div class="stat-label">Active Couriers</div>
+            <div class="stat-number" id="publicStatRoutesToday" data-target="0">0</div>
+            <div class="stat-label">Routes completed today</div>
+            <div class="stat-sublabel" id="publicStatRoutesDate">Live daily operations</div>
         </div>
 
     </article>
@@ -877,15 +861,26 @@ button, input, select {
         <img src="images/users.svg" alt="">
 
         <div>
-            <div class="stat-number" data-target="320">0</div>
-            <div class="stat-label">Clients</div>
+            <div class="stat-number" id="publicStatCouriers" data-target="0">0</div>
+            <div class="stat-label">Active Couriers</div>
+            <div class="stat-sublabel">Verified fleet drivers</div>
+        </div>
+
+    </article>
+
+    <article class="stat-card reveal">
+
+        <img src="images/truck.svg" alt="">
+
+        <div>
+            <div class="stat-number" id="publicStatVehicles" data-target="0">0</div>
+            <div class="stat-label">Approved Vehicles</div>
+            <div class="stat-sublabel" id="publicStatVehiclesByType">Loading fleet breakdown...</div>
         </div>
 
     </article>
 
 </section>
-
-
 
 
 <!-- 3. PARTNERS -->
@@ -949,8 +944,6 @@ button, input, select {
         </div>
 
     </div>
-
- 
 
 </section>
 
@@ -1037,15 +1030,13 @@ button, input, select {
 
         <div class="budget-intro reveal">
 
-    
-
             <h2>
                 How much will your delivery cost?
             </h2>
 
             <p class="budget-description">
                 Choose your cities, package weight
-and volume for an instant estimate.
+                and volume for an instant estimate.
             </p>
 
             <div class="delivery-list">
@@ -1092,8 +1083,6 @@ and volume for an instant estimate.
                 </div>
 
             </div>
-
-        
 
         </div>
 
@@ -1148,25 +1137,23 @@ and volume for an instant estimate.
 
                 </div>
 
-                
-<div class="budget-field">
+                <div class="budget-field">
 
-    <label for="budget-volume">
-        Package volume (m³)
-    </label>
+                    <label for="budget-volume">
+                        Package volume (m³)
+                    </label>
 
-    <input
-        id="budget-volume"
-        type="number"
-        min="0.0001"
-        max="999999.9999"
-        step="0.0001"
-        placeholder="e.g. 0.02"
-        required
-    >
+                    <input
+                        id="budget-volume"
+                        type="number"
+                        min="0.0001"
+                        max="999999.9999"
+                        step="0.0001"
+                        placeholder="e.g. 0.02"
+                        required
+                    >
 
-</div>
-
+                </div>
 
             </div>
 
@@ -1182,7 +1169,6 @@ and volume for an instant estimate.
                 hidden>
             </div>
 
-            
         </form>
 
     </div>
@@ -1191,12 +1177,6 @@ and volume for an instant estimate.
 
 
 <!-- 6. TRUSTPILOT -->
-
-
-<!-- 6. TRUSTPILOT -->
-
-
-<!-- TRUSTPILOT -->
 
 <section class="trustpilot reveal">
 
@@ -1233,8 +1213,7 @@ and volume for an instant estimate.
 </section>
 
 
-<!-- ================= FOOTER =================
-     The same footer on every public page (styles: css/cms-footer.css). -->
+<!-- ================= FOOTER ================= -->
 <footer class="cms-footer">
     <div class="cms-footer-wrap">
         <div class="cms-footer-top">
@@ -1331,104 +1310,111 @@ and volume for an instant estimate.
     }
 
 
-    /* KPI COUNTER ANIMATION */
+    /* KPI COUNTER ANIMATION + LIVE PUBLIC STATS (NO LOGIN REQUIRED) */
 
-    const counters =
-        document.querySelectorAll(".stat-number[data-target]");
-
-    const reducedMotion =
-        matchMedia("(prefers-reduced-motion: reduce)").matches;
-
+    const counters = document.querySelectorAll(".stat-number[data-target]");
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     function animateCounter(counter) {
+        const target = Number(counter.dataset.target) || 0;
+        counter.dataset.animated = "true";
 
-        const target = Number(counter.dataset.target);
-
-        const duration = 1600;
-
-        const startTime = performance.now();
-
-
-        function update(currentTime) {
-
-            const progress = Math.min(
-                (currentTime - startTime) / duration,
-                1
-            );
-
-            const eased =
-                1 - Math.pow(1 - progress, 3);
-
-            const value =
-                Math.floor(target * eased);
-
-            counter.textContent =
-                value.toLocaleString("pt-PT");
-
-
-            if (progress < 1) {
-
-                requestAnimationFrame(update);
-
-            } else {
-
-                counter.textContent =
-                    target.toLocaleString("pt-PT");
-            }
+        if (reducedMotion || target === 0) {
+            counter.textContent = target.toLocaleString("pt-PT");
+            return;
         }
 
+        const duration = 1100;
+        const startTime = performance.now();
+
+        function update(currentTime) {
+            const progress = Math.min((currentTime - startTime) / duration, 1);
+            const eased = 1 - Math.pow(1 - progress, 3);
+            const value = Math.floor(target * eased);
+
+            counter.textContent = value.toLocaleString("pt-PT");
+
+            if (progress < 1) {
+                requestAnimationFrame(update);
+            } else {
+                counter.textContent = target.toLocaleString("pt-PT");
+            }
+        }
 
         requestAnimationFrame(update);
     }
 
+    function setStatCounter(id, value) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const numeric = Number(value) || 0;
+        el.dataset.target = String(numeric);
 
-    if (
-        "IntersectionObserver" in window &&
-        !reducedMotion
-    ) {
-
-        const counterObserver =
-            new IntersectionObserver(
-                entries => {
-
-                    entries.forEach(entry => {
-
-                        if (entry.isIntersecting) {
-
-                            animateCounter(entry.target);
-
-                            counterObserver.unobserve(
-                                entry.target
-                            );
-                        }
-
-                    });
-
-                },
-                {
-                    threshold: 0.5
-                }
-            );
-
-
-        counters.forEach(counter => {
-
-            counterObserver.observe(counter);
-
-        });
-
-    } else {
-
-        counters.forEach(counter => {
-
-            counter.textContent =
-                Number(
-                    counter.dataset.target
-                ).toLocaleString("pt-PT");
-
-        });
-
+        if (el.dataset.animated === "true" || reducedMotion) {
+            animateCounter(el);
+        }
     }
+
+    if ("IntersectionObserver" in window && !reducedMotion) {
+        const counterObserver = new IntersectionObserver(
+            entries => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        animateCounter(entry.target);
+                        counterObserver.unobserve(entry.target);
+                    }
+                });
+            },
+            { threshold: 0.3 }
+        );
+
+        counters.forEach(counter => counterObserver.observe(counter));
+    } else {
+        counters.forEach(counter => {
+            counter.textContent = (Number(counter.dataset.target) || 0).toLocaleString("pt-PT");
+        });
+    }
+
+    async function loadPublicStats() {
+        try {
+            const response = await fetch("api/public_stats.php", {
+                method: "GET",
+                cache: "no-store",
+                headers: { "Accept": "application/json" }
+            });
+
+            const payload = await response.json();
+            if (!response.ok || !payload.ok || !payload.data) {
+                return;
+            }
+
+            const data = payload.data;
+
+            setStatCounter("publicStatRoutesToday", data.routesCompletedToday);
+            setStatCounter("publicStatCouriers", data.activeCouriers);
+            setStatCounter("publicStatVehicles", data.totalApprovedVehicles);
+
+            const dateEl = document.getElementById("publicStatRoutesDate");
+            if (dateEl && data.date) {
+                dateEl.textContent = "Updated for " + data.date;
+            }
+
+            const vehiclesEl = document.getElementById("publicStatVehiclesByType");
+            if (vehiclesEl && Array.isArray(data.vehiclesByType)) {
+                vehiclesEl.textContent = data.vehiclesByType
+                    .map(v => `${Number(v.count) || 0} ${v.typeName}`)
+                    .join(" · ");
+            }
+        } catch (error) {
+            console.error("Failed to load public stats:", error);
+            const vehiclesEl = document.getElementById("publicStatVehiclesByType");
+            if (vehiclesEl) {
+                vehiclesEl.textContent = "Fleet breakdown unavailable";
+            }
+        }
+    }
+
+    loadPublicStats();
 
 
     /* 30 PORTUGUESE CITIES */
