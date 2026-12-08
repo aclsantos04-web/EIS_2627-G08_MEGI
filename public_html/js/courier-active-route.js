@@ -204,6 +204,13 @@ function renderReweighing(stop, item) {
     const box = document.createElement("div");
     box.style.marginTop = "10px";
 
+    // RTO information comes directly from the RTO API
+    if (stop.order_status === "rto_hold") {
+        renderRtoPayment(stop, box);
+        item.append(box);
+        return;
+    }
+
     // Declared weight must be provided by the route API
     if (stop.declared_weight_kg === undefined || stop.reweighed_at === undefined) {
         const message = document.createElement("small");
@@ -226,27 +233,10 @@ function renderReweighing(stop, item) {
 
         box.append(actual, document.createElement("br"));
 
-        if (stop.order_status === "rto_hold") {
-            const reason = document.createElement("p");
-            reason.className = "order-notes";
-            reason.textContent = stop.rto_reason || "Delivery on hold due to weight discrepancy.";
-
-            const fee = document.createElement("small");
-            fee.textContent = "Additional fee: €" + Number(stop.rto_extra_fee || 0).toFixed(2);
-
-            box.append(reason, fee);
-
-            const message = document.createElement("p");
-            message.className = "text-muted";
-            message.textContent = "Awaiting RTO resolution. Do not deliver this order.";
-
-            box.append(message);
-        } else {
-            const confirmed = document.createElement("span");
-            confirmed.className = "badge badge-success";
-            confirmed.textContent = "Weight confirmed";
-            box.append(confirmed);
-        }
+        const confirmed = document.createElement("span");
+        confirmed.className = "badge badge-success";
+        confirmed.textContent = "Weight confirmed";
+        box.append(confirmed);
 
         item.append(box);
         return;
@@ -303,7 +293,7 @@ function renderReweighing(stop, item) {
         showStatus();
 
         try {
-            const result = await fleetRequest("api/reweighing.php", {
+            await fleetRequest("api/reweighing.php", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -330,7 +320,97 @@ function renderReweighing(stop, item) {
 
 
 /* ---------------------------------------------------------
-   4. BUTTONS
+   4. RTO PAYMENT STATUS (WP4)
+   --------------------------------------------------------- */
+
+// Shows the reason for the hold and checks the additional payment
+function renderRtoPayment(stop, box) {
+    const declared = document.createElement("small");
+    declared.className = "text-muted";
+
+    const actual = document.createElement("small");
+
+    const reason = document.createElement("p");
+    reason.className = "order-notes";
+
+    const fee = document.createElement("small");
+
+    const paymentStatus = document.createElement("span");
+    paymentStatus.className = "badge badge-warning";
+    paymentStatus.setAttribute("role", "status");
+
+    const message = document.createElement("p");
+    message.className = "text-muted";
+    message.textContent = "Do not deliver this order while it is on RTO hold.";
+
+    const checkButton = document.createElement("button");
+    checkButton.type = "button";
+    checkButton.className = "btn btn-outline btn-small";
+    checkButton.textContent = "Check Payment Status";
+    checkButton.style.marginTop = "8px";
+
+    const paymentError = document.createElement("span");
+    paymentError.className = "error-message";
+
+    box.append(
+        declared, document.createElement("br"),
+        actual, document.createElement("br"),
+        reason, fee, document.createElement("br"),
+        paymentStatus, message, checkButton, paymentError
+    );
+
+    // Read the latest RTO information from the server
+    async function checkPayment() {
+        checkButton.disabled = true;
+        paymentError.textContent = "";
+        paymentStatus.className = "badge badge-warning";
+        paymentStatus.textContent = "Checking Payment...";
+
+        try {
+            const result = await fleetRequest(
+                "api/rto.php?order_id=" + encodeURIComponent(stop.order_id)
+            );
+
+            declared.textContent = "Declared weight: " + result.declared_weight_kg + " kg";
+            actual.textContent = "Actual weight: " + result.real_weight_kg + " kg";
+            reason.textContent = result.rto_reason || "Delivery on hold due to weight discrepancy.";
+            fee.textContent = "Additional fee: €" + Number(result.rto_extra_fee).toFixed(2);
+
+            if (Number(result.rto_extra_fee) === 0) {
+                paymentStatus.className = "badge badge-info";
+                paymentStatus.textContent = "No Additional Payment Required";
+                message.textContent = "Awaiting RTO resolution. Do not deliver this order.";
+
+            } else if (result.payment_confirmed) {
+                paymentStatus.className = "badge badge-success";
+                paymentStatus.textContent = "Payment Confirmed";
+                message.textContent = "Additional fee paid. Awaiting RTO resolution.";
+
+            } else {
+                paymentStatus.className = "badge badge-warning";
+                paymentStatus.textContent = "Awaiting Payment";
+                message.textContent = "Waiting for the client to pay the additional fee.";
+            }
+
+        } catch (error) {
+            paymentStatus.className = "badge badge-danger";
+            paymentStatus.textContent = "Payment Status Unavailable";
+            paymentError.textContent = error.message;
+
+        } finally {
+            checkButton.disabled = false;
+        }
+    }
+
+    checkButton.addEventListener("click", checkPayment);
+
+    // Check the payment when the route is displayed
+    checkPayment();
+}
+
+
+/* ---------------------------------------------------------
+   5. BUTTONS
    --------------------------------------------------------- */
 
 // Start: Initiated -> In Progress
