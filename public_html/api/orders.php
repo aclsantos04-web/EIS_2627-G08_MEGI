@@ -1,29 +1,58 @@
 <?php
 
-/* API recebe pedidos do frontend para criar encomendas
+/* API recebe pedidos do frontend para gerir encomendas
  *
+ * GET -> lista as encomendas do cliente
+ * GET ?order_id=ID -> consulta uma encomenda específica
  * POST -> cria uma nova encomenda
  *
- * client_order.js -> POST api/orders.php
- * -> OrderService.php -> OrderDAO.php -> Database.php -> cms
+ * Frontend -> orders.php -> OrderService.php
+ * -> OrderDAO.php -> Database.php -> cms
  */
 
 require_once __DIR__ . '/_auth.php';
 require_once __DIR__ . '/../../php/bll/OrderService.php';
 
-// Esta API apenas aceita pedidos POST
-JsonResponse::requireMethod('POST');
+// Esta API aceita pedidos GET e POST
+JsonResponse::requireMethod('GET', 'POST');
 
 header('Cache-Control: no-store');
 
 try {
 
     /*
-     * Apenas clientes autenticados podem criar encomendas.
+     * Apenas clientes autenticados podem criar e consultar encomendas.
      * O clientId é obtido através da sessão e nunca enviado pelo frontend.
      */
     $user = AuthSession::requireUser('client');
     $clientId = (int) $user['user_id'];
+    $orderService = new OrderService();
+
+
+    /* ========================================================
+       CONSULTAR ENCOMENDAS
+       ======================================================== */
+
+    if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+
+        // Consulta uma encomenda específica
+        if (isset($_GET['order_id'])) {
+            $orderId = filter_var(
+                $_GET['order_id'],
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
+
+            if ($orderId === false) {
+                JsonResponse::error('Invalid order ID.', 422);
+            }
+
+            JsonResponse::success($orderService->getOrderDetails($orderId, $clientId));
+        }
+
+        // Lista todas as encomendas do cliente
+        JsonResponse::success($orderService->getOrders($clientId));
+    }
 
 
     /* ========================================================
@@ -33,10 +62,7 @@ try {
     $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
 
     if (!str_contains($contentType, 'application/json')) {
-        JsonResponse::error(
-            'Content-Type must be application/json.',
-            415
-        );
+        JsonResponse::error('Content-Type must be application/json.', 415);
     }
 
     $input = JsonResponse::readBody();
@@ -53,58 +79,26 @@ try {
     );
 
     if ($deliveryTypeId === false) {
-        JsonResponse::error(
-            'Invalid or missing delivery type.',
-            422
-        );
+        JsonResponse::error('Invalid or missing delivery type.', 422);
     }
 
 
-    // ---------- Distância ----------
+    // ---------- Distância e coordenadas ----------
 
-    if (
-        !isset($input['distance_km']) ||
-        !is_numeric($input['distance_km'])
-    ) {
-        JsonResponse::error(
-            'Invalid or missing distance.',
-            422
-        );
-    }
-
-
-    // ---------- Coordenadas ----------
-
-    if (
-        !isset($input['origin_lat']) ||
-        !is_numeric($input['origin_lat']) ||
-        !isset($input['origin_long']) ||
-        !is_numeric($input['origin_long']) ||
-        !isset($input['dest_lat']) ||
-        !is_numeric($input['dest_lat']) ||
-        !isset($input['dest_long']) ||
-        !is_numeric($input['dest_long'])
-    ) {
-        JsonResponse::error(
-            'Invalid or missing coordinates.',
-            422
-        );
+    foreach (['distance_km', 'origin_lat', 'origin_long', 'dest_lat', 'dest_long'] as $field) {
+        if (!isset($input[$field]) || !is_numeric($input[$field])) {
+            JsonResponse::error('Invalid or missing field: ' . $field, 422);
+        }
     }
 
 
     // ---------- Moradas ----------
 
-    $originAddress =
-        isset($input['origin_address']) &&
-        is_string($input['origin_address'])
-            ? $input['origin_address']
-            : '';
+    $originAddress = isset($input['origin_address']) && is_string($input['origin_address'])
+        ? $input['origin_address'] : '';
 
-    $destAddress =
-        isset($input['dest_address']) &&
-        is_string($input['dest_address'])
-            ? $input['dest_address']
-            : '';
+    $destAddress = isset($input['dest_address']) && is_string($input['dest_address'])
+        ? $input['dest_address'] : '';
 
 
     // ---------- Produtos ----------
@@ -112,23 +106,14 @@ try {
     $products = $input['products'] ?? [];
 
     if (!is_array($products)) {
-        JsonResponse::error(
-            'Invalid products.',
-            422
-        );
+        JsonResponse::error('Invalid products.', 422);
     }
 
 
     // ---------- Notas ----------
 
-    if (
-        isset($input['notes']) &&
-        !is_string($input['notes'])
-    ) {
-        JsonResponse::error(
-            'Invalid notes.',
-            422
-        );
+    if (isset($input['notes']) && !is_string($input['notes'])) {
+        JsonResponse::error('Invalid notes.', 422);
     }
 
     $notes = $input['notes'] ?? null;
@@ -137,8 +122,6 @@ try {
     /* ========================================================
        CRIAR ENCOMENDA
        ======================================================== */
-
-    $orderService = new OrderService();
 
     /*
      * O preço e a tarifa são calculados pelo OrderService
@@ -158,7 +141,6 @@ try {
         $notes
     );
 
-
     // 201 significa que uma nova encomenda foi criada com sucesso
     JsonResponse::success([
         'order_id' => $orderId,
@@ -172,8 +154,5 @@ try {
 
 } catch (InvalidArgumentException | DomainException $e) {
 
-    JsonResponse::error(
-        $e->getMessage(),
-        $e->getCode() ?: 400
-    );
+    JsonResponse::error($e->getMessage(), $e->getCode() ?: 400);
 }

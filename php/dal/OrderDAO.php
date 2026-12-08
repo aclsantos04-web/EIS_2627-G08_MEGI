@@ -5,7 +5,9 @@
 /* OrderDAO
  * Esta classe contém as operações SQL relacionadas com encomendas:
  * - criar uma nova encomenda;
- * - associar os produtos da encomenda através de order_line.
+ * - associar os produtos da encomenda através de order_line;
+ * - listar as encomendas de um cliente;
+ * - consultar os detalhes e produtos de uma encomenda.
  */
 
 require_once __DIR__ . '/Database.php';
@@ -21,23 +23,20 @@ class OrderDAO
         $this->db = Database::getConnection();
     }
 
-
-    // Inicia uma transação na base de dados 
-    // (conjunto de operações na base de dados que devem ser executadas como se fossem uma única operação)
+    // Inicia uma transação na base de dados
+    // (conjunto de operações que devem ser executadas como se fossem uma única operação)
     public function beginTransaction(): void
     {
         $this->db->beginTransaction();
     }
 
-
-    // Confirma as operações realizadas na transação, confirma e guarda as alterações.
+    // Confirma as operações realizadas na transação e guarda as alterações
     public function commit(): void
     {
         $this->db->commit();
     }
 
-
-    // 	Desfaz as alterações caso ocorra um erro.
+    // Desfaz as alterações caso ocorra um erro
     public function rollback(): void
     {
         if ($this->db->inTransaction()) {
@@ -45,6 +44,10 @@ class OrderDAO
         }
     }
 
+
+    /* ========================================================
+       CRIAR ENCOMENDA
+       ======================================================== */
 
     // Cria uma encomenda e devolve o ID criado
     public function create(
@@ -85,7 +88,6 @@ class OrderDAO
         ";
 
         $stmt = $this->db->prepare($sql);
-
         $stmt->execute([
             $clientId,
             $deliveryTypeId,
@@ -106,14 +108,9 @@ class OrderDAO
         return (int) $this->db->lastInsertId();
     }
 
-
     // Associa um produto a uma encomenda
-    public function addProduct(
-        int $orderId,
-        int $productId,
-        int $quantity
-    ): void {
-
+    public function addProduct(int $orderId, int $productId, int $quantity): void
+    {
         $sql = "
             INSERT INTO order_line (
                 order_id,
@@ -124,11 +121,100 @@ class OrderDAO
         ";
 
         $stmt = $this->db->prepare($sql);
+        $stmt->execute([$orderId, $productId, $quantity]);
+    }
 
-        $stmt->execute([
-            $orderId,
-            $productId,
-            $quantity
-        ]);
+
+    /* ========================================================
+       CONSULTAR ENCOMENDAS
+       ======================================================== */
+
+    // Lista todas as encomendas de um cliente
+    public function getByClient(int $clientId): array
+    {
+        $sql = "
+            SELECT
+                o.order_id,
+                o.origin_address,
+                o.dest_address,
+                o.status,
+                o.price,
+                o.created_at,
+                dt.name AS delivery_type
+            FROM orders o
+            INNER JOIN delivery_type dt
+                ON dt.dtype_id = o.dtype_id
+            WHERE o.client_id = ?
+            ORDER BY o.created_at DESC, o.order_id DESC
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$clientId]);
+
+        return $stmt->fetchAll();
+    }
+
+    // Obtém os detalhes de uma encomenda pertencente ao cliente
+    public function getById(int $orderId, int $clientId): ?array
+    {
+        $sql = "
+            SELECT
+                o.*,
+                dt.name AS delivery_type,
+                dt.estimated_time,
+                u.name AS courier_name,
+                v.license_plate,
+                pod.pod_type,
+                pod.submitted_at AS pod_submitted_at
+            FROM orders o
+            INNER JOIN delivery_type dt
+                ON dt.dtype_id = o.dtype_id
+            LEFT JOIN route_stop rs
+                ON rs.order_id = o.order_id
+                AND rs.attempt_no = o.attempt
+            LEFT JOIN route r
+                ON r.route_id = rs.route_id
+                AND r.status <> 'cancelled'
+            LEFT JOIN `user` u
+                ON u.user_id = r.courier_id
+            LEFT JOIN vehicle v
+                ON v.vehicle_id = r.vehicle_id
+            LEFT JOIN proof_of_delivery pod
+                ON pod.order_id = o.order_id
+            WHERE o.order_id = ?
+              AND o.client_id = ?
+            ORDER BY r.route_id DESC
+            LIMIT 1
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$orderId, $clientId]);
+
+        $order = $stmt->fetch();
+
+        return $order ?: null;
+    }
+
+    // Lista os produtos associados a uma encomenda
+    public function getOrderProducts(int $orderId): array
+    {
+        $sql = "
+            SELECT
+                p.product_id,
+                p.name,
+                p.weight_kg,
+                p.volume_m3,
+                ol.quantity
+            FROM order_line ol
+            INNER JOIN product p
+                ON p.product_id = ol.product_id
+            WHERE ol.order_id = ?
+            ORDER BY p.name ASC
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$orderId]);
+
+        return $stmt->fetchAll();
     }
 }
