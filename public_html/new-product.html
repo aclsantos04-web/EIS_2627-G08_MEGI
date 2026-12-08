@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 
@@ -75,6 +74,7 @@
                                    id="product-name"
                                    name="product-name"
                                    placeholder="e.g.: Product A"
+                                   maxlength="100"
                                    required>
 
                         </div>
@@ -91,6 +91,7 @@
                                    id="product-description"
                                    name="product-description"
                                    placeholder="e.g.: Smartphone"
+                                   maxlength="500"
                                    required>
 
                         </div>
@@ -103,11 +104,19 @@
                                 Product Category
                             </label>
 
-                            <input type="text"
-                                   id="product-category"
-                                   name="product-category"
-                                   placeholder="e.g.: Electronics"
-                                   required>
+                            <select id="product-category"
+                                    name="product-category"
+                                    required>
+
+                                <option value="">Select category</option>
+                                <option value="1">Documents</option>
+                                <option value="2">Electronics</option>
+                                <option value="3">Clothing</option>
+                                <option value="4">Food</option>
+                                <option value="5">Books</option>
+                                <option value="6">Other</option>
+
+                            </select>
 
                         </div>
 
@@ -132,9 +141,9 @@
                             <input type="number"
                                    id="product-weight"
                                    name="weight"
-                                   placeholder="0.00"
-                                   min="0.01"
-                                   step="0.01"
+                                   placeholder="0.000"
+                                   min="0.001"
+                                   step="0.001"
                                    required>
 
                         </div>
@@ -150,9 +159,9 @@
                             <input type="number"
                                    id="product-volume"
                                    name="volume"
-                                   placeholder="0.00"
-                                   min="0.001"
-                                   step="0.001"
+                                   placeholder="0.0000"
+                                   min="0.0001"
+                                   step="0.0001"
                                    required>
 
                         </div>

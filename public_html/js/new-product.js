@@ -1,7 +1,7 @@
 
-/* CREATE NEW PRODUCT - VALIDATION */
+/* CREATE NEW PRODUCT - VALIDATION AND API */
 
-document.getElementById("product-form").addEventListener("submit", function(event) {
+document.getElementById("product-form").addEventListener("submit", async function(event) {
 
     event.preventDefault();
 
@@ -58,7 +58,7 @@ document.getElementById("product-form").addEventListener("submit", function(even
     }
 
     // Product Category
-    if (category.value.trim() === "") {
+    if (category.value === "") {
         showError(category, "Product category is required.");
     }
 
@@ -83,32 +83,48 @@ document.getElementById("product-form").addEventListener("submit", function(even
         return;
     }
 
-    // Create product object
+    // Data sent to the products API
     let product = {
-        id: Date.now(),
+        category_id: Number(category.value),
         name: name.value.trim(),
         description: description.value.trim(),
-        category: category.value.trim(),
-        weight: Number(weight.value),
-        volume: Number(volume.value)
+        weight_kg: Number(weight.value),
+        volume_m3: Number(volume.value)
     };
 
-    // Get previously saved products
-    // Each client has their own list (session.js: "cmsProducts_<username>")
-    const productsKey = userStorageKey("cmsProducts", "client");
-    let products = JSON.parse(localStorage.getItem(productsKey) || "[]");
+    try {
 
-    // Add new product
-    products.push(product);
+        // Send the new product to the backend
+        const response = await fetch("api/products.php", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            credentials: "same-origin",
+            body: JSON.stringify(product)
+        });
 
-    // Save products
-    localStorage.setItem(productsKey, JSON.stringify(products));
+        const result = await response.json();
 
-    // Success message
-    message.textContent = "Product registered successfully!";
-    message.style.display = "block";
+        // API returned an error
+        if (!response.ok || !result.ok) {
+            message.textContent = result.error || "Could not register product.";
+            message.style.display = "block";
+            return;
+        }
 
-    // Clear form
-    document.getElementById("product-form").reset();
+        // Success message
+        message.textContent = "Product registered successfully!";
+        message.style.display = "block";
+
+        // Clear form
+        document.getElementById("product-form").reset();
+
+    } catch (error) {
+
+        // Error communicating with the server
+        message.textContent = "Could not connect to the server.";
+        message.style.display = "block";
+    }
 
 });
