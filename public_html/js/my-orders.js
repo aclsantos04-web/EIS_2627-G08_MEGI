@@ -25,25 +25,45 @@ let ordersRequestId = 0;
 // Displays the address using its stored order
 function createAddressCell(address) {
     const cell = document.createElement("td");
-    cell.style.whiteSpace = "normal";
-    cell.style.minWidth = "150px";
+    cell.className = "order-address";
 
-    const parts = String(address || "").split(" — ");
+    const fullAddress = String(address || "").trim();
+    const parts = fullAddress.split(" — ");
+
+    let place = "";
+    let addressDetails = "";
 
     // New addresses contain the municipality followed by the detailed address
     if (parts.length === 2) {
+        place = parts[0];
+        addressDetails = parts[1];
+    } else {
+        // Older addresses may contain a street followed by a locality
+        const legacyParts = fullAddress.split(",").map(part => part.trim()).filter(Boolean);
+        const streetPattern = /^(rua|avenida|av\.|travessa|praça|largo|estrada|alameda|rotunda|caminho)\s/i;
+
+        if (legacyParts.length === 2 &&
+            streetPattern.test(legacyParts[0]) &&
+            /^[\p{L}\s.'-]+$/u.test(legacyParts[1]) &&
+            !streetPattern.test(legacyParts[1])) {
+            place = legacyParts[1];
+            addressDetails = legacyParts[0];
+        }
+    }
+
+    if (place) {
         const municipality = document.createElement("strong");
-        municipality.textContent = parts[0];
+        municipality.className = "address-place";
+        municipality.textContent = place;
 
         const details = document.createElement("small");
-        details.className = "text-muted";
-        details.style.display = "block";
-        details.textContent = parts[1];
+        details.className = "text-muted address-details";
+        details.textContent = addressDetails;
 
         cell.append(municipality, details);
     } else {
         // Older addresses are displayed without assuming their municipality
-        cell.textContent = address || "—";
+        cell.textContent = fullAddress || "—";
     }
 
     return cell;
@@ -52,8 +72,7 @@ function createAddressCell(address) {
 // Shows a compact summary of the products included in the order
 function createProductsCell(products) {
     const cell = document.createElement("td");
-    cell.style.whiteSpace = "normal";
-    cell.style.minWidth = "120px";
+    cell.className = "order-products";
 
     if (!products || products.length === 0) {
         cell.textContent = "—";
@@ -137,6 +156,7 @@ async function loadOrders() {
         const row = document.createElement("tr");
 
         const idCell = document.createElement("td");
+        idCell.className = "order-id";
         idCell.textContent = "#" + order.order_id;
 
         const dateCell = document.createElement("td");
