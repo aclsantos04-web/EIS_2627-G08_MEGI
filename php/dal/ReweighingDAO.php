@@ -1,0 +1,99 @@
+<?php
+
+/* ReweighingDAO
+ * Responsável pelas operações SQL relacionadas com o WP4:
+ * - consultar a encomenda atribuída ao courier;
+ * - registar o peso real da encomenda;
+ * - atualizar o estado e os encargos adicionais de RTO.
+ */
+
+require_once __DIR__ . '/Database.php';
+
+class ReweighingDAO
+{
+    private PDO $db;
+
+    public function __construct()
+    {
+        $this->db = Database::getConnection();
+    }
+
+    // Obtém a encomenda apenas se estiver atribuída ao courier autenticado
+    // Bloqueia o registo durante a transação para evitar alterações simultâneas
+    public function getCourierOrderForUpdate(int $orderId, int $courierId): ?array
+    {
+        $sql = "
+            SELECT
+                o.*,
+                dt.price_multiplier,
+                r.route_id,
+                r.status AS route_status
+            FROM orders o
+            INNER JOIN delivery_type dt
+                ON dt.dtype_id = o.dtype_id
+            INNER JOIN route_stop rs
+                ON rs.order_id = o.order_id
+                AND rs.attempt_no = o.attempt
+            INNER JOIN route r
+                ON r.route_id = rs.route_id
+            WHERE o.order_id = ?
+              AND r.courier_id = ?
+              AND r.status IN ('initiated', 'in_progress')
+              AND rs.delivered_at IS NULL
+            FOR UPDATE
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$orderId, $courierId]);
+
+        $order = $stmt->fetch();
+
+        return $order ?: null;
+    }
+
+    // Regista o peso real sem alterar o estado da encomenda
+    public function saveRealWeight(int $orderId, int $courierId, float $realWeight): bool
+    {
+        $sql = "
+            UPDATE orders
+            SET real_weight_kg = ?,
+                reweighed_by = ?,
+                reweighed_at = CURRENT_TIMESTAMP
+            WHERE order_id = ?
+              AND status IN ('initiated', 'in_progress')
+              AND reweighed_at IS NULL
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$realWeight, $courierId, $orderId]);
+
+        return $stmt->rowCount() === 1;
+    }
+
+    // Regista o peso real e coloca a encomenda em RTO Hold
+    public function placeOnRtoHold(
+        int $orderId,
+        int $courierId,
+        float $realWeight,
+        float $extraFee,
+        string $reason
+    ): bool {
+        $sql = "
+            UPDATE orders
+            SET real_weight_kg = ?,
+                reweighed_by = ?,
+                reweighed_at = CURRENT_TIMESTAMP,
+                rto_extra_fee = ?,
+                rto_reason = ?,
+                status = 'rto_hold'
+            WHERE order_id = ?
+              AND status IN ('initiated', 'in_progress')
+              AND reweighed_at IS NULL
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$realWeight, $courierId, $extraFee, $reason, $orderId]);
+
+        return $stmt->rowCount() === 1;
+    }
+}
