@@ -88,8 +88,56 @@ async function loadActiveOrderForPod() {
             );
             return;
         }
-
+        
+        // WP4 allows re-weighing in both Initiated and In Progress, 
+        // as pooled routes may involve pickups after the route starts.
+        // Proof of Delivery requires prior weight confirmation and resolution of any RTO hold. 
         if (!payload.data || !payload.data.has_active_order || !payload.data.order) {
+
+            const activeRoute = await fetchActiveRoute();
+
+            if (activeRoute && activeRoute.stops.length > 0) {
+
+                const stops = requestedOrderId
+                    ? activeRoute.stops.filter(stop => Number(stop.order_id) === Number(requestedOrderId))
+                    : activeRoute.stops;
+
+                if (stops.some(stop => stop.order_status === "rto_hold")) {
+                    showEmptyPodState(
+                        "ti-alert-triangle",
+                        "Order on RTO Hold",
+                        "This order is on hold due to a weight discrepancy. Resolve the RTO hold on Active Route before completing delivery.",
+                        "Go to Active Route",
+                        "courier-active-route.html"
+                    );
+                    return;
+                }
+
+                if (stops.length > 0 && activeRoute.status === "initiated") {
+                    showEmptyPodState(
+                        "ti-player-play",
+                        "Delivery not started",
+                        "Start the delivery on Active Route before registering Proof of Delivery.",
+                        "Go to Active Route",
+                        "courier-active-route.html"
+                    );
+                    return;
+                }
+
+                if (stops.some(stop =>
+                    stop.order_status === "in_progress" && !stop.reweighed_at
+                )) {
+                    showEmptyPodState(
+                        "ti-scale",
+                        "Weight confirmation required",
+                        "Confirm the actual weight of the order on Active Route before registering Proof of Delivery.",
+                        "Go to Active Route",
+                        "courier-active-route.html"
+                    );
+                    return;
+                }
+            }
+
             showEmptyPodState(
                 "ti-route-off",
                 "No active order",
