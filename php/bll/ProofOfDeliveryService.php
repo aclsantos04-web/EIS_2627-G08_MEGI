@@ -9,6 +9,9 @@
 
 require_once __DIR__ . '/../dal/Database.php';
 require_once __DIR__ . '/../dal/ProofOfDeliveryDAO.php';
+require_once __DIR__ . '/../dal/RouteDAO.php';
+require_once __DIR__ . '/RouteService.php';
+require_once __DIR__ . '/VehicleService.php';
 
 class ProofOfDeliveryService
 {
@@ -23,11 +26,17 @@ class ProofOfDeliveryService
 
     private PDO $db;
     private ProofOfDeliveryDAO $podDAO;
+    private RouteDAO $routeDAO;
+    private RouteService $routeService;
+    private VehicleService $vehicleService;
 
     public function __construct()
     {
         $this->db = Database::getConnection();
         $this->podDAO = new ProofOfDeliveryDAO();
+        $this->routeDAO = new RouteDAO();
+        $this->routeService = new RouteService();
+        $this->vehicleService = new VehicleService();
     }
 
     // Returns the active order details for the POD page
@@ -145,19 +154,37 @@ class ProofOfDeliveryService
                 );
             }
 
-            if ($locked['order_status'] !== 'in_progress') {
+            // Orders on RTO hold cannot be delivered (WP4)
+            if ($locked['order_status'] === 'rto_hold') {
+                throw new DomainException(
+                    'Resolve the RTO hold before registering Proof of Delivery.', 409
+                );
+            }
+
+            if ($locked['order_status'] !== 'in_progress' ||
+                $locked['route_status'] !== 'in_progress') {
                 throw new DomainException(
                     'Start the delivery on Active Route before registering Proof of Delivery.', 409
                 );
             }
+
+            // Actual weight must be confirmed before completing delivery (WP4)
+            if ($locked['reweighed_at'] === null || $locked['real_weight_kg'] === null) {
+                throw new DomainException(
+                    'The actual weight must be confirmed before delivery.', 409
+                );
+            }
+
+            $routeId = (int) $locked['route_id'];
+
+            // Validate vehicle capacity using the remaining load after re-weighing (WP4)
+            $this->validateRemainingLoad($courier, $routeId);
 
             // Store image on disk under public_html/uploads/pod
             $storedRelativePath = $this->storeImageFile(
                 $file,
                 'pod_order' . $orderId . '_' . $podType
             );
-
-            $routeId = (int) $locked['route_id'];
 
             $podId = $this->podDAO->create(
                 $orderId,
@@ -206,6 +233,46 @@ class ProofOfDeliveryService
 
             throw $e;
         }
+    }
+
+    // Checks whether the assigned vehicle can carry the remaining load (WP4)
+    private function validateRemainingLoad(array $courier, int $routeId): void
+    {
+        $route = $this->routeDAO->getByIdForUpdate($routeId);
+
+        if ($route === null || $route['vehicle_id'] === null) {
+            throw new DomainException(
+                'No vehicle is assigned to this route.', 409
+            );
+        }
+
+        if ((int) $route['courier_id'] !== (int) $courier['user_id']) {
+            throw new DomainException('Route not found.', 404);
+        }
+
+        $load = $this->routeService->totalLoad($this->routeDAO->getStops($routeId));
+
+        foreach ($this->vehicleService->getCourierVehicles($courier) as $vehicle) {
+            if ((int) $vehicle['vehicle_id'] !== (int) $route['vehicle_id']) {
+                continue;
+            }
+
+            $problem = $this->routeService->vehicleProblem(
+                $vehicle,
+                $load['weight_kg'],
+                $load['volume_m3']
+            );
+
+            if ($problem !== '') {
+                throw new DomainException(
+                    'Vehicle ' . $vehicle['license_plate'] . ' cannot be used: ' . $problem . '.', 422
+                );
+            }
+
+            return;
+        }
+
+        throw new DomainException('Vehicle not found.', 404);
     }
 
     private function validateImageFile(?array $file, string $podType): void

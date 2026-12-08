@@ -155,9 +155,11 @@ function drawRouteMap(mapId, points) {
 // Turns a route's stops into map points: every pickup first, then
 // every drop-off, both in stop order (the courier collects all the
 // parcels, then delivers them). Delivered stops are left out.
+// Returned orders and orders on RTO hold are also excluded (WP4).
 function routePointsFromStops(stops) {
     const remaining = stops.filter(function (stop) {
-        return !stop.delivered_at;
+        return !stop.delivered_at &&
+            !["completed", "returned", "cancelled", "rto_hold"].includes(stop.order_status);
     });
 
     const pickups = remaining.map(function (stop) {
