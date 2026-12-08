@@ -5,187 +5,207 @@
  * GET    -> lista produtos do cliente
  * POST   -> cria um produto
  * DELETE -> elimina um produto
+ * 
+ * A API recebe o pedido, verifica a autenticação e os dados recebidos,
+ * chama o ProductService e devolve a resposta ao frontend.
  */
 
-ssession_start();
-
-header('Content-Type: application/json');
-
+require_once __DIR__ . '/_auth.php';
 require_once __DIR__ . '/../../php/bll/ProductService.php';
 
-$productService = new ProductService();
+// Esta API apenas aceita pedidos GET, POST e DELETE
+JsonResponse::requireMethod('GET', 'POST', 'DELETE');
 
-
-/*
- * Verifica se existe um utilizador autenticado.
- * Confirmar o nome da variável de sessão quando o login estiver concluído. falta + verificar role
- */
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(401);
-
-    echo json_encode([
-        'success' => false,
-        'message' => 'User not authenticated.'
-    ]);
-
-    exit;
-}
-
-$clientId = (int) $_SESSION['user_id'];
-
-
-/*
- * Identifica o tipo de pedido recebido:
- * GET, POST ou DELETE.
- */
-$method = $_SERVER['REQUEST_METHOD'];
-
+header('Cache-Control: no-store');
 
 try {
 
     /*
-     * ========================================================
-     * GET - LISTAR PRODUTOS
-     * ========================================================
+     * Apenas clientes autenticados podem gerir produtos.
+     * O clientId é obtido através da sessão e nunca enviado pelo frontend.
      */
-    if ($method === 'GET') {
+    $user = AuthSession::requireUser('client');
+    $clientId = (int) $user['user_id'];
 
-        $products = $productService->getProductsByClient($clientId);
-
-        echo json_encode([
-            'success' => true,
-            'products' => $products
-        ]);
-
-        exit;
-    }
+    $productService = new ProductService();
 
 
-    /*
-     * ========================================================
-     * POST - CRIAR PRODUTO
-     * ========================================================
-     */
-    if ($method === 'POST') {
+    /* ========================================================
+       GET - CONSULTAR PRODUTOS
+       ======================================================== */
 
-        // Lê o JSON enviado pelo JavaScript
-        $input = json_decode(
-            file_get_contents('php://input'),
-            true
-        );
+    if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 
-        /*
-         * Se algum campo não vier no pedido, é usado um valor
-         * vazio ou zero. O ProductService faz depois a validação.
-         */
-        $categoryId = isset($input['category_id'])
-            ? (int) $input['category_id']
-            : 0;
+        // Se for recebido um product_id, consulta apenas esse produto
+        if (isset($_GET['product_id'])) {
 
-        $name = $input['name'] ?? '';
+            $productId = filter_var(
+                $_GET['product_id'],
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
 
-        $description = $input['description'] ?? '';
+            if ($productId === false) {
+                JsonResponse::error(
+                    'Invalid product ID.',
+                    400
+                );
+            }
 
-        $weightKg = isset($input['weight_kg'])
-            ? (float) $input['weight_kg']
-            : 0;
+            $product = $productService->getProductById(
+                $productId,
+                $clientId
+            );
 
-        $volumeM3 = isset($input['volume_m3'])
-            ? (float) $input['volume_m3']
-            : 0;
+            if ($product === null) {
+                JsonResponse::error(
+                    'Product not found.',
+                    404
+                );
+            }
 
-        $productId = $productService->createProduct(
-            $clientId,
-            $categoryId,
-            $name,
-            $description,
-            $weightKg,
-            $volumeM3
-        );
+            JsonResponse::success($product);
+        }
 
-        echo json_encode([
-            'success' => true,
-            'product_id' => $productId,
-            'message' => 'Product created successfully.'
-        ]);
-
-        exit;
-    }
-
-
-    /*
-     * ========================================================
-     * DELETE - ELIMINAR PRODUTO
-     * ========================================================
-     */
-    if ($method === 'DELETE') {
-
-        // Lê o JSON enviado pelo JavaScript
-        $input = json_decode(
-            file_get_contents('php://input'),
-            true
-        );
-
-        $productId = isset($input['product_id'])
-            ? (int) $input['product_id']
-            : 0;
-
-        $deleted = $productService->deleteProduct(
-            $productId,
+        // Sem product_id, lista todos os produtos do cliente
+        $products = $productService->getProductsByClient(
             $clientId
         );
 
-        if (!$deleted) {
-            http_response_code(404);
-
-            echo json_encode([
-                'success' => false,
-                'message' => 'Product not found.'
-            ]);
-
-            exit;
-        }
-
-        echo json_encode([
-            'success' => true,
-            'message' => 'Product deleted successfully.'
-        ]);
-
-        exit;
+        JsonResponse::success($products);
     }
 
 
-    /*
-     * Se receber outro método HTTP, rejeita.
-     */
-    http_response_code(405);
+    /* ========================================================
+       POST E DELETE - LER DADOS
+       ======================================================== */
 
-    echo json_encode([
-        'success' => false,
-        'message' => 'Method not allowed.'
+    // POST e DELETE recebem os dados em formato JSON
+    $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
+
+    if (!str_contains($contentType, 'application/json')) {
+        JsonResponse::error(
+            'Content-Type must be application/json.',
+            415
+        );
+    }
+
+    $input = JsonResponse::readBody();
+
+
+    /* ========================================================
+       POST - CRIAR PRODUTO
+       ======================================================== */
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+
+        // Verifica se a categoria recebida é um ID válido
+        $categoryId = filter_var(
+            $input['category_id'] ?? null,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+
+        if ($categoryId === false) {
+            JsonResponse::error(
+                'Invalid or missing product category.',
+                422
+            );
+        }
+
+        // Verifica se o peso recebido é numérico
+        if (
+            !isset($input['weight_kg']) ||
+            !is_numeric($input['weight_kg'])
+        ) {
+            JsonResponse::error(
+                'Invalid or missing product weight.',
+                422
+            );
+        }
+
+        // Verifica se o volume recebido é numérico
+        if (
+            !isset($input['volume_m3']) ||
+            !is_numeric($input['volume_m3'])
+        ) {
+            JsonResponse::error(
+                'Invalid or missing product volume.',
+                422
+            );
+        }
+
+        /*
+         * Se nome ou descrição não forem strings,
+         * é enviado um valor vazio para o ProductService,
+         * que fará a respetiva validação.
+         */
+        $name = isset($input['name']) && is_string($input['name'])
+            ? $input['name']
+            : '';
+
+        $description = isset($input['description']) && is_string($input['description'])
+            ? $input['description']
+            : '';
+
+        $product = $productService->createProduct(
+            $clientId,
+            (int) $categoryId,
+            $name,
+            $description,
+            (float) $input['weight_kg'],
+            (float) $input['volume_m3']
+        );
+
+        // 201 significa que um novo recurso foi criado com sucesso
+        JsonResponse::success(
+            $product,
+            201
+        );
+    }
+
+
+    /* ========================================================
+       DELETE - ELIMINAR PRODUTO
+       ======================================================== */
+
+    $productId = filter_var(
+        $input['product_id'] ?? null,
+        FILTER_VALIDATE_INT,
+        ['options' => ['min_range' => 1]]
+    );
+
+    if ($productId === false) {
+        JsonResponse::error(
+            'Invalid or missing product ID.',
+            422
+        );
+    }
+
+    $productService->deleteProduct(
+        (int) $productId,
+        $clientId
+    );
+
+    JsonResponse::success([
+        'product_id' => (int) $productId,
+        'message' => 'Product deleted successfully.'
     ]);
 
-} catch (InvalidArgumentException $e) {
+
+    /* ========================================================
+       TRATAMENTO DE ERROS
+       ======================================================== */
+
+} catch (InvalidArgumentException | DomainException $e) {
 
     /*
-     * Erros de validação vindos do ProductService.
+     * O ProductService envia a mensagem e o código HTTP.
+     * A mensagem explica o problema e o código identifica
+     * o tipo de erro para a API e para o frontend.
      */
-    http_response_code(400);
-
-    echo json_encode([
-        'success' => false,
-        'message' => $e->getMessage()
-    ]);
-
-} catch (Throwable $e) {
-
-    /*
-     * Outros erros inesperados.
-     */
-    http_response_code(500);
-
-    echo json_encode([
-        'success' => false,
-        'message' => 'Internal server error.'
-    ]);
+    JsonResponse::error(
+        $e->getMessage(),
+        $e->getCode() ?: 400
+    );
 }
