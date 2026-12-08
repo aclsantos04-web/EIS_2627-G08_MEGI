@@ -29,6 +29,7 @@ class ProofOfDeliveryDAO
                 o.dest_address,
                 o.declared_weight_kg,
                 o.real_weight_kg,
+                o.reweighed_at,
                 o.status AS order_status,
                 r.route_id,
                 r.status AS route_status,
@@ -50,16 +51,19 @@ class ProofOfDeliveryDAO
             LEFT JOIN proof_of_delivery pod
                 ON pod.order_id = o.order_id
             WHERE r.courier_id = ?
-              AND r.status IN ('initiated', 'in_progress')
+              AND r.status = 'in_progress'
+              AND o.status = 'in_progress'
+              AND o.reweighed_at IS NOT NULL
+              AND o.real_weight_kg IS NOT NULL
+              AND rs.attempt_no = o.attempt
               AND rs.delivered_at IS NULL
+              AND pod.pod_id IS NULL
         ";
 
         $params = [$courierId];
 
         if ($orderId !== null) {$sql .= " AND o.order_id = ? ";
             $params[] =$orderId;
-        } else {
-            $sql .= " AND o.status IN ('initiated', 'in_progress') ";
         }
 
         $sql .= "
@@ -129,6 +133,8 @@ class ProofOfDeliveryDAO
             SELECT
                 o.order_id,
                 o.status AS order_status,
+                o.real_weight_kg,
+                o.reweighed_at,
                 r.route_id,
                 r.status AS route_status,
                 rs.delivered_at,
@@ -142,6 +148,7 @@ class ProofOfDeliveryDAO
                 ON pod.order_id = o.order_id
             WHERE r.courier_id = ?
               AND o.order_id = ?
+              AND rs.attempt_no = o.attempt
               AND r.status IN ('initiated', 'in_progress')
             FOR UPDATE
         ";
@@ -162,7 +169,7 @@ class ProofOfDeliveryDAO
                 ol.quantity
             FROM order_line ol
             INNER JOIN product p
-                ON p.product_id = ol.product_id
+                ON ol.product_id = p.product_id
             WHERE ol.order_id = ?
             ORDER BY p.name ASC
         ";
@@ -204,6 +211,8 @@ class ProofOfDeliveryDAO
                 completed_at = CURRENT_TIMESTAMP
             WHERE order_id = ?
               AND status = 'in_progress'
+              AND reweighed_at IS NOT NULL
+              AND real_weight_kg IS NOT NULL
         ";
 
         $stmt = $this->db->prepare($sql);
@@ -229,13 +238,18 @@ class ProofOfDeliveryDAO
     }
 
     // Counts how many stops in the route are still undelivered
+    // Orders on RTO hold remain pending, while returned orders are resolved (WP4).
     public function countRemainingStops(int $routeId): int
     {
         $sql = "
             SELECT COUNT(*)
-            FROM route_stop
-            WHERE route_id = ?
-              AND delivered_at IS NULL
+            FROM route_stop rs
+            INNER JOIN orders o
+                ON rs.order_id = o.order_id
+            WHERE rs.route_id = ?
+              AND rs.attempt_no = o.attempt
+              AND rs.delivered_at IS NULL
+              AND o.status IN ('initiated', 'in_progress', 'rto_hold')
         ";
 
         $stmt = $this->db->prepare($sql);
