@@ -1,7 +1,8 @@
 <?php
 
-/* ReweighingService
- * Responsável pelas regras de negócio do WP4:
+/* ReweighingService: deteta a discrepância de peso
+ * 
+ * Regras de negócio do WP4:
  * - validar o peso real introduzido pelo courier;
  * - comparar o peso real com o peso declarado;
  * - recalcular o preço da encomenda;

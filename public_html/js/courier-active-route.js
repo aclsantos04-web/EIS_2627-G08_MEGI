@@ -5,6 +5,7 @@
    In Progress -> Complete Delivery (Proof of Delivery, one order at a time)
    Cancel      -> the orders go back to Available Orders
    A route can carry one order, or several (pooled route, WP2).
+   Re-weighing -> record actual weight and check for RTO (WP4).
    ========================================================= */
 
 const STATUS_TEXT = {
@@ -118,6 +119,11 @@ function renderStops(stops) {
             done.className = "badge badge-success";
             done.textContent = "Delivered";
             item.append(" ", done);
+        } else if (stop.order_status === "returned") {
+            const returned = document.createElement("span");
+            returned.className = "badge badge-warning";
+            returned.textContent = "Returned to Origin";
+            item.append(" ", returned);
         } else if (stop.order_status === "rto_hold") {
             const hold = document.createElement("span");
             hold.className = "badge badge-danger";
@@ -131,6 +137,11 @@ function renderStops(stops) {
             notes.className = "order-notes";
             notes.textContent = "Notes: " + stop.notes;
             item.append(notes);
+        }
+
+        // Actual weight recorded during pickup (WP4)
+        if (!stop.delivered_at && stop.order_status !== "returned") {
+            renderReweighing(stop, item);
         }
 
         list.append(item);
@@ -163,13 +174,163 @@ function showStatus() {
     statusField.value = STATUS_TEXT[route.status];
 
     const started = route.status === "in_progress";
-    startButton.disabled = started;
-    completeButton.disabled = !started;
+    const hasHold = route.stops.some(stop => stop.order_status === "rto_hold");
+    const canDeliver = route.stops.some(stop =>
+        !stop.delivered_at && stop.order_status === "in_progress" && stop.reweighed_at
+    );
+
+    const selectedVehicle = route.vehicles.find(vehicle =>
+        String(vehicle.vehicle_id) === String(vehicleSelect.value)
+    );
+
+    const vehicleProblem = selectedVehicle && selectedVehicle.problem;
+
+    startButton.disabled = busy || started || hasHold;
+    completeButton.disabled = busy || !started || !canDeliver || Boolean(vehicleProblem);
+    cancelButton.disabled = busy || hasHold;
+
+    if (hasHold) {
+        statusField.value += " · RTO Hold";
+    }
 }
 
 
 /* ---------------------------------------------------------
-   3. BUTTONS
+   3. RE-WEIGHING (WP4)
+   --------------------------------------------------------- */
+
+// Shows the weight check for each order on the route
+function renderReweighing(stop, item) {
+    const box = document.createElement("div");
+    box.style.marginTop = "10px";
+
+    // Declared weight must be provided by the route API
+    if (stop.declared_weight_kg === undefined || stop.reweighed_at === undefined) {
+        const message = document.createElement("small");
+        message.className = "text-muted";
+        message.textContent = "Weight information is unavailable.";
+        box.append(message);
+        item.append(box);
+        return;
+    }
+
+    const declared = document.createElement("small");
+    declared.className = "text-muted";
+    declared.textContent = "Declared weight: " + stop.declared_weight_kg + " kg";
+    box.append(declared, document.createElement("br"));
+
+    // If already reweighed, show the result instead of another input
+    if (stop.reweighed_at !== null) {
+        const actual = document.createElement("small");
+        actual.textContent = "Actual weight: " + stop.real_weight_kg + " kg";
+
+        box.append(actual, document.createElement("br"));
+
+        if (stop.order_status === "rto_hold") {
+            const reason = document.createElement("p");
+            reason.className = "order-notes";
+            reason.textContent = stop.rto_reason || "Delivery on hold due to weight discrepancy.";
+
+            const fee = document.createElement("small");
+            fee.textContent = "Additional fee: €" + Number(stop.rto_extra_fee || 0).toFixed(2);
+
+            box.append(reason, fee);
+
+            const message = document.createElement("p");
+            message.className = "text-muted";
+            message.textContent = "Awaiting RTO resolution. Do not deliver this order.";
+
+            box.append(message);
+        } else {
+            const confirmed = document.createElement("span");
+            confirmed.className = "badge badge-success";
+            confirmed.textContent = "Weight confirmed";
+            box.append(confirmed);
+        }
+
+        item.append(box);
+        return;
+    }
+
+    // Re-weighing is available in Initiated or In Progress
+    if (!["initiated", "in_progress"].includes(stop.order_status)) {
+        return;
+    }
+
+    const label = document.createElement("label");
+    label.htmlFor = "actualWeight_" + stop.order_id;
+    label.textContent = "Actual weight (kg)";
+
+    const weightInput = document.createElement("input");
+    weightInput.id = label.htmlFor;
+    weightInput.type = "number";
+    weightInput.min = "0.001";
+    weightInput.max = "9999999.999";
+    weightInput.step = "0.001";
+    weightInput.placeholder = "Enter actual weight";
+
+    const confirmButton = document.createElement("button");
+    confirmButton.type = "button";
+    confirmButton.className = "btn btn-primary btn-small";
+    confirmButton.textContent = "Confirm Weight";
+    confirmButton.style.marginTop = "8px";
+
+    const weightError = document.createElement("span");
+    weightError.className = "error-message";
+    weightError.setAttribute("role", "status");
+
+    weightInput.addEventListener("input", function () {
+        weightError.textContent = "";
+    });
+
+    confirmButton.addEventListener("click", async function () {
+        if (busy) {
+            return;
+        }
+
+        const actualWeight = Number(weightInput.value);
+
+        if (!weightInput.value || !weightInput.checkValidity() ||
+            !Number.isFinite(actualWeight) || actualWeight <= 0) {
+            weightError.textContent = "Please enter a valid actual weight.";
+            return;
+        }
+
+        weightError.textContent = "";
+        busy = true;
+        confirmButton.disabled = true;
+        weightInput.disabled = true;
+        showStatus();
+
+        try {
+            const result = await fleetRequest("api/reweighing.php", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    order_id: stop.order_id,
+                    real_weight_kg: actualWeight
+                })
+            });
+
+            // Reload the route to show the updated weight and order status
+            window.location.reload();
+
+        } catch (error) {
+            weightError.textContent = error.message;
+            confirmButton.disabled = false;
+            weightInput.disabled = false;
+            busy = false;
+            showStatus();
+        }
+    });
+
+    box.append(label, weightInput, confirmButton, weightError);
+    item.append(box);
+}
+
+
+/* ---------------------------------------------------------
+   4. BUTTONS
    --------------------------------------------------------- */
 
 // Start: Initiated -> In Progress
@@ -189,25 +350,29 @@ startButton.addEventListener("click", async function () {
     try {
         await startRoute(route.route_id, Number(vehicleSelect.value));   // fleet-api.js
         route = await fetchActiveRoute();
+        renderStops(route.stops);
         renderVehicles();
         vehicleSelect.disabled = true;
-        showStatus();
     } catch (error) {
         routeError.textContent = error.message;           // e.g. vehicle too small
-        startButton.disabled = false;
     } finally {
         busy = false;
+        showStatus();
     }
 });
 
 // Complete: Proof of Delivery for the next order not delivered yet
 completeButton.addEventListener("click", function () {
+    if (busy) {
+        return;
+    }
+
     const next = route.stops.find(function (stop) {
-        return !stop.delivered_at && stop.order_status === "in_progress";
+        return !stop.delivered_at && stop.order_status === "in_progress" && stop.reweighed_at;
     });
 
     if (next === undefined) {
-        routeError.textContent = "There are no orders left to deliver on this route.";
+        routeError.textContent = "There are no weighed orders ready for delivery on this route.";
         return;
     }
 
@@ -217,6 +382,11 @@ completeButton.addEventListener("click", function () {
 // Cancel: the orders go back to the list of available orders
 cancelButton.addEventListener("click", async function () {
     if (busy) {
+        return;
+    }
+
+    if (route.stops.some(stop => stop.order_status === "rto_hold")) {
+        routeError.textContent = "Resolve the RTO hold before cancelling this route.";
         return;
     }
 
@@ -235,6 +405,7 @@ cancelButton.addEventListener("click", async function () {
     } catch (error) {
         routeError.textContent = error.message;
         busy = false;
+        showStatus();
     }
 });
 
