@@ -192,6 +192,12 @@ function showStatus() {
     if (hasHold) {
         statusField.value += " · RTO Hold";
     }
+    
+    // Warn the courier if re-weighing makes the remaining load unsuitable for the assigned vehicle (WP4)
+    if (vehicleProblem) {
+        routeError.textContent = "The assigned vehicle cannot be used: " + vehicleProblem + ".";
+        routeError.hidden = false;
+    }
 }
 
 
