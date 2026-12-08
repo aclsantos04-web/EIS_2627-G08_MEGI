@@ -61,6 +61,11 @@ class RouteService
                 'destination' => [(float) $stop['dest_lat'], (float) $stop['dest_long']],
                 'distance_km' => (float) $stop['distance_km'],
                 'weight_kg' => (float) $stop['weight_kg'],
+                'declared_weight_kg' => (float) $stop['declared_weight_kg'],
+                'real_weight_kg' => $stop['real_weight_kg'] === null ? null : (float) $stop['real_weight_kg'],
+                'reweighed_at' => $stop['reweighed_at'],
+                'rto_extra_fee' => $stop['rto_extra_fee'] === null ? null : (float) $stop['rto_extra_fee'],
+                'rto_reason' => $stop['rto_reason'],
                 'volume_m3' => (float) $stop['volume_m3'],
                 'notes' => $stop['notes'],
                 'products' => $stop['products'] === null ? [] : explode('||', $stop['products'])
@@ -210,6 +215,14 @@ class RouteService
                 throw new DomainException('This route has already started.', 409);
             }
 
+            // Orders on RTO hold must be resolved before starting the route (WP4)
+            if ($this->routeDAO->hasRtoHold($routeId)) {
+                throw new DomainException(
+                    'Resolve all orders on RTO hold before starting the route.',
+                    409
+                );
+            }
+
             // A pooled route already has its vehicle; otherwise one is required
             $vehicleId = $vehicleId ?? ($route['vehicle_id'] === null ? null : (int) $route['vehicle_id']);
 
@@ -249,6 +262,14 @@ class RouteService
 
             if (!in_array($route['status'], ['initiated', 'in_progress'], true)) {
                 throw new DomainException('This route has already ended.', 409);
+            }
+
+            // Prevent orders on RTO hold from being left without an active route (WP4)
+            if ($this->routeDAO->hasRtoHold($routeId)) {
+                throw new DomainException(
+                    'This route cannot be cancelled while an order is on RTO hold.',
+                    409
+                );
             }
 
             $released = $this->routeDAO->releaseOrders($routeId);
@@ -297,6 +318,37 @@ class RouteService
             if ($route['status'] !== 'in_progress') {
                 throw new DomainException('Start the route before delivering.', 409);
             }
+
+            // Check that the order belongs to this route and has been re-weighed (WP4)
+            $orderStop = null;
+
+            foreach ($this->routeDAO->getStops($routeId) as $stop) {
+                if ((int) $stop['order_id'] === $orderId) {
+                    $orderStop = $stop;
+                    break;
+                }
+            }
+
+            if ($orderStop === null) {
+                throw new DomainException('Order #' . $orderId . ' is not on this route.', 404);
+            }
+
+            if ($orderStop['order_status'] === 'rto_hold') {
+                throw new DomainException('Resolve the RTO hold before delivering this order.', 409);
+            }
+
+            if ($orderStop['reweighed_at'] === null || $orderStop['real_weight_kg'] === null) {
+                throw new DomainException('The actual weight must be confirmed before delivery.', 409);
+            }
+
+            // Lock and validate the vehicle against the remaining load after re-weighing (WP4)
+            $load = $this->totalLoad($this->routeDAO->getStops($routeId));
+
+            if ($route['vehicle_id'] === null) {
+                throw new DomainException('No vehicle is assigned to this route.', 409);
+            }
+
+            $this->requireUsableVehicle($courier, (int) $route['vehicle_id'], $load);
 
             if (!$this->routeDAO->setOrderStatus($orderId, 'in_progress', 'completed')) {
                 throw new DomainException(
@@ -417,6 +469,14 @@ class RouteService
         $volume = 0.0;
 
         foreach ($orders as $order) {
+
+            // Delivered and returned orders no longer contribute to the remaining load (WP4)
+            $status = $order['order_status'] ?? $order['status'] ?? null;
+
+            if (in_array($status, ['completed', 'returned', 'cancelled'], true)) {
+                continue;
+            }
+
             $weight += (float) $order['weight_kg'];
             $volume += (float) $order['volume_m3'];
         }

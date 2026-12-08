@@ -112,6 +112,11 @@ class RouteDAO
                 o.dest_long,
                 o.distance_km,
                 COALESCE(o.real_weight_kg, o.declared_weight_kg) AS weight_kg,
+                o.declared_weight_kg,
+                o.real_weight_kg,
+                o.reweighed_at,
+                o.rto_extra_fee,
+                o.rto_reason,
                 o.declared_volume_m3 AS volume_m3,
                 o.notes,
                 dt.name AS delivery_type,
@@ -322,6 +327,7 @@ class RouteDAO
 
 
     // How many stops of the route are not delivered yet
+    // Orders on RTO hold must also be resolved before the route can finish (WP4).
     public function countUndeliveredStops(int $routeId): int
     {
         $sql = "
@@ -330,14 +336,36 @@ class RouteDAO
             INNER JOIN orders o
                 ON s.order_id = o.order_id
             WHERE s.route_id = ?
+              AND s.attempt_no = o.attempt
               AND s.delivered_at IS NULL
-              AND o.status IN ('initiated', 'in_progress')
+              AND o.status IN ('initiated', 'in_progress', 'rto_hold')
         ";
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute([$routeId]);
 
         return (int) $stmt->fetchColumn();
+    }
+
+
+    // Checks whether the route contains orders awaiting RTO resolution (WP4)
+    public function hasRtoHold(int $routeId): bool
+    {
+        $sql = "
+            SELECT 1
+            FROM route_stop s
+            INNER JOIN orders o
+                ON s.order_id = o.order_id
+            WHERE s.route_id = ?
+              AND s.attempt_no = o.attempt
+              AND o.status = 'rto_hold'
+            FOR UPDATE
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$routeId]);
+
+        return $stmt->fetchColumn() !== false;
     }
 
 
