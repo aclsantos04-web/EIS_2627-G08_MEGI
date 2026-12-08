@@ -60,35 +60,7 @@ try {
     }
 
 
-    /*
-     * PROVISÓRIO:
-     * tariff_id e price serão posteriormente obtidos/calculados
-     * pelo backend através do PricingService.
-     */
-    $tariffId = filter_var(
-        $input['tariff_id'] ?? null,
-        FILTER_VALIDATE_INT,
-        ['options' => ['min_range' => 1]]
-    );
-
-    if ($tariffId === false) {
-        JsonResponse::error(
-            'Invalid or missing tariff.',
-            422
-        );
-    }
-
-
-    if (
-        !isset($input['price']) ||
-        !is_numeric($input['price'])
-    ) {
-        JsonResponse::error(
-            'Invalid or missing price.',
-            422
-        );
-    }
-
+    // ---------- Distância ----------
 
     if (
         !isset($input['distance_km']) ||
@@ -100,6 +72,8 @@ try {
         );
     }
 
+
+    // ---------- Coordenadas ----------
 
     if (
         !isset($input['origin_lat']) ||
@@ -118,6 +92,8 @@ try {
     }
 
 
+    // ---------- Moradas ----------
+
     $originAddress =
         isset($input['origin_address']) &&
         is_string($input['origin_address'])
@@ -131,6 +107,8 @@ try {
             : '';
 
 
+    // ---------- Produtos ----------
+
     $products = $input['products'] ?? [];
 
     if (!is_array($products)) {
@@ -141,11 +119,19 @@ try {
     }
 
 
-    $notes =
+    // ---------- Notas ----------
+
+    if (
         isset($input['notes']) &&
-        is_string($input['notes'])
-            ? $input['notes']
-            : null;
+        !is_string($input['notes'])
+    ) {
+        JsonResponse::error(
+            'Invalid notes.',
+            422
+        );
+    }
+
+    $notes = $input['notes'] ?? null;
 
 
     /* ========================================================
@@ -154,10 +140,13 @@ try {
 
     $orderService = new OrderService();
 
+    /*
+     * O preço e a tarifa são calculados pelo OrderService
+     * através do PricingService, e não recebidos do frontend.
+     */
     $orderId = $orderService->createOrder(
         $clientId,
         (int) $deliveryTypeId,
-        (int) $tariffId,
         $originAddress,
         (float) $input['origin_lat'],
         (float) $input['origin_long'],
@@ -165,7 +154,6 @@ try {
         (float) $input['dest_lat'],
         (float) $input['dest_long'],
         (float) $input['distance_km'],
-        (float) $input['price'],
         $products,
         $notes
     );
