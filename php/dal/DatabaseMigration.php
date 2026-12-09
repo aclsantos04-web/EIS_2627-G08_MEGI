@@ -11,7 +11,7 @@
 
 class DatabaseMigration
 {
-    private const VERSION = 1;
+    private const VERSION = 2;
 
     public static function migrate(PDO $db): void
     {
@@ -38,14 +38,14 @@ class DatabaseMigration
 
         try {
             // Confirma novamente a versão após obter o bloqueio
-            if (self::getVersion($db) < 1) {
+            if (self::getVersion($db) < self::VERSION) {
                 self::migrateRto($db);
 
                 $stmt = $db->prepare("
                     INSERT INTO schema_migration (version)
                     VALUES (?)
                 ");
-                $stmt->execute([1]);
+                $stmt->execute([self::VERSION]);
             }
         } finally {
             $stmt = $db->prepare("SELECT RELEASE_LOCK(?)");
@@ -63,7 +63,7 @@ class DatabaseMigration
     }
 
     /* ========================================================
-       MIGRAÇÃO 1 — RTO PAYMENT DEADLINE (WP4)
+       MIGRAÇÃO — RTO PAYMENT DEADLINE (WP4)
        ======================================================== */
 
     private static function migrateRto(PDO $db): void
@@ -95,11 +95,13 @@ class DatabaseMigration
             throw new RuntimeException('Order status column not found.');
         }
 
-        if (!str_contains($status['Type'], \"'rto_expired'\")) {
+        if (!str_contains($status['Type'], "'rto_expired'")) {
+            $newType = substr($status['Type'], 0, -1) . ",'rto_expired')";
+
             $db->exec("
                 ALTER TABLE orders
-                MODIFY COLUMN status {$status['Type']}
-            "."
+                MODIFY COLUMN status $newType
+                NOT NULL DEFAULT 'pending_payment'
             ");
         }
 
