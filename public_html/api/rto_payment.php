@@ -52,6 +52,7 @@ try {
     // Consulta os pagamentos através do PaymentDAO existente
     $paymentDAO = new PaymentDAO();
     $payments = $paymentDAO->getByOrderId($orderId);
+    $deadlineExpired = $paymentDAO->hasRtoDeadlineExpired($orderId);
 
     $paymentStatus = $extraFee === 0.0 ? 'not_required' : 'unpaid';
 
@@ -77,8 +78,12 @@ try {
 
     JsonResponse::success([
         'order_id' => $orderId,
+        'order_status' => $order['status'],
         'payment_status' => $paymentStatus,
-        'amount' => $extraFee
+        'amount' => $extraFee,
+        'rto_payment_deadline' => $order['rto_payment_deadline'],
+        'rto_expired_at' => $order['rto_expired_at'],
+        'deadline_expired' => $deadlineExpired
     ]);
 
 } catch (InvalidArgumentException | DomainException $e) {
