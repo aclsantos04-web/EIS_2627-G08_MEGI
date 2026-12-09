@@ -52,6 +52,9 @@ function showLoginMessage(text) {
 
 /* ---------- Demo account selection ---------- */
 
+
+/* ---------- Demo account selection ---------- */
+
 document.querySelectorAll(".demo-card[data-username]")
     .forEach(function (card) {
 
@@ -59,12 +62,16 @@ document.querySelectorAll(".demo-card[data-username]")
 
             event.preventDefault();
 
+            if (loginButton.disabled) {
+                return;
+            }
+
             clearLoginErrors();
 
             usernameInput.value = card.dataset.username;
-            passwordInput.value = "";
+            passwordInput.value = "demo123";
 
-            passwordInput.focus();
+            loginForm.requestSubmit();
         });
     });
 
