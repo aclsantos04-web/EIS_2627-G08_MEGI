@@ -13,6 +13,8 @@
  *     <?php return ['password' => 'root', 'port' => 8889];
  */
 
+require_once __DIR__ . '/DatabaseMigration.php';
+
 class Database
 {
     // The one shared connection. null until the first call to getConnection().
@@ -36,7 +38,12 @@ class Database
     public static function getConnection(): PDO
     {
         if (self::$connection === null) {
-            self::$connection = self::connect();
+            $connection = self::connect();
+
+            // Apply pending database migrations without deleting existing data
+            DatabaseMigration::migrate($connection);
+
+            self::$connection = $connection;
         }
 
         return self::$connection;
