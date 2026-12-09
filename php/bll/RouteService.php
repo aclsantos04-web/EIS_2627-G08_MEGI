@@ -9,26 +9,35 @@
  * - Initiated -> In Progress (start) -> Completed, or Cancelled
  *
  * createRoute() is shared: accepting one order (WP3) and building a
- * pooled route with several orders (WP2) both use it.
+ * pooled route with several orders (WP2) both use it. Either way the
+ * courier can only take orders that dispatch (WP3) offered to them, so
+ * nobody skips the proposal queue.
+ *
+ * Delivering an order (proof of delivery) is NOT here: it lives only in
+ * ProofOfDeliveryService, which uses this service's vehicle check.
  */
 
 require_once __DIR__ . '/../dal/Database.php';
 require_once __DIR__ . '/../dal/RouteDAO.php';
-require_once __DIR__ . '/../dal/ProofOfDeliveryDAO.php';
+require_once __DIR__ . '/../dal/DispatchProposalDAO.php';
 require_once __DIR__ . '/VehicleService.php';
 
 class RouteService
 {
+    // true  = a courier can only take orders dispatch offered to them (WP3).
+    // false = any paid order can be taken. Only for testing WP2 on its own.
+    public const REQUIRE_DISPATCH_PROPOSAL = true;
+
     private PDO $db;
     private RouteDAO $routeDAO;
-    private ProofOfDeliveryDAO $proofDAO;
+    private DispatchProposalDAO $proposalDAO;
     private VehicleService $vehicleService;
 
     public function __construct()
     {
         $this->db = Database::getConnection();
         $this->routeDAO = new RouteDAO();
-        $this->proofDAO = new ProofOfDeliveryDAO();
+        $this->proposalDAO = new DispatchProposalDAO();
         $this->vehicleService = new VehicleService();
     }
 
@@ -68,11 +77,23 @@ class RouteService
                 'rto_reason' => $stop['rto_reason'],
                 'volume_m3' => (float) $stop['volume_m3'],
                 'notes' => $stop['notes'],
-                'products' => $stop['products'] === null ? [] : explode('||', $stop['products'])
+                'products' => $stop['products'] === null ? [] : explode('||', $stop['products']),
+                // The parcel is weighed when the courier collects it (WP4),
+                // so a weighed order has already been picked up
+                'picked_up' => $stop['reweighed_at'] !== null
             ];
         }, $this->routeDAO->getStops((int) $route['route_id']));
 
         $load = $this->totalLoad($stops);
+
+        // Progress: delivered (or returned to origin) out of all the orders
+        $finished = 0;
+        foreach ($stops as $stop) {
+            if ($stop['delivered_at'] !== null ||
+                in_array($stop['order_status'], ['completed', 'returned'], true)) {
+                $finished++;
+            }
+        }
 
         // The courier's vehicles, with why each one can or can't be used
         $vehicles = array_map(function (array $vehicle) use ($load): array {
@@ -99,9 +120,43 @@ class RouteService
                 'type_name' => $route['type_name']
             ],
             'load' => $load,
+            'progress' => ['done' => $finished, 'total' => count($stops)],
             'stops' => $stops,
             'vehicles' => $vehicles
         ];
+    }
+
+
+    /* ========== Orders the courier can take ========== */
+
+    // The orders this courier may put on a route: the ones dispatch
+    // offered to them (or every paid order when the WP3 rule is off)
+    public function getAvailableOrders(array $courier): array
+    {
+        $rows = self::REQUIRE_DISPATCH_PROPOSAL
+            ? $this->proposalDAO->getOpenOrdersForCourier((int) $courier['user_id'])
+            : $this->routeDAO->getAvailableOrders();
+
+        return array_map(function (array $order): array {
+            return [
+                'order_id' => (int) $order['order_id'],
+                'proposal_id' => isset($order['proposal_id']) ? (int) $order['proposal_id'] : null,
+                'seconds_left' => isset($order['seconds_left']) ? (int) $order['seconds_left'] : null,
+                'distance_to_pickup_km' => isset($order['distance_to_pickup_km'])
+                    ? (float) $order['distance_to_pickup_km'] : null,
+                'client_name' => $order['client_name'],
+                'delivery_type' => $order['delivery_type'],
+                'origin_address' => $order['origin_address'],
+                'origin' => [(float) $order['origin_lat'], (float) $order['origin_long']],
+                'dest_address' => $order['dest_address'],
+                'destination' => [(float) $order['dest_lat'], (float) $order['dest_long']],
+                'distance_km' => (float) $order['distance_km'],
+                'weight_kg' => (float) $order['weight_kg'],
+                'volume_m3' => (float) $order['volume_m3'],
+                'price' => (float) $order['price'],
+                'notes' => $order['notes']
+            ];
+        }, $rows);
     }
 
 
@@ -131,6 +186,9 @@ class RouteService
 
         try {
 
+            // Requests from the same courier wait here for each other
+            $this->routeDAO->lockCourier($courierId);
+
             // One unfinished route per courier
             if ($this->routeDAO->courierHasActiveRoute($courierId)) {
                 throw new DomainException(
@@ -153,6 +211,30 @@ class RouteService
                         409
                     );
                 }
+            }
+
+            // Every order must have been offered to this courier by
+            // dispatch (WP3), and the offer must still be open
+            $proposalIds = [];
+
+            if (self::REQUIRE_DISPATCH_PROPOSAL) {
+                $proposals = $this->proposalDAO->lockOpenForCourier($courierId, $orderIds);
+                $offered = [];
+
+                foreach ($proposals as $proposal) {
+                    $offered[(int) $proposal['order_id']] = (int) $proposal['proposal_id'];
+                }
+
+                foreach ($orderIds as $orderId) {
+                    if (!isset($offered[$orderId])) {
+                        throw new DomainException(
+                            'Order #' . $orderId . ' was not offered to you, or the offer has expired.',
+                            409
+                        );
+                    }
+                }
+
+                $proposalIds = array_values($offered);
             }
 
             // When the vehicle is chosen now, it must carry everything
@@ -181,7 +263,19 @@ class RouteService
                 $sequence++;
             }
 
+            // The proposals are answered in the same transaction
+            $this->proposalDAO->markAccepted($proposalIds);
+            $this->proposalDAO->closeOtherPending($orderIds, $courierId);
+
             $this->db->commit();
+
+        } catch (PDOException $error) {
+
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+
+            throw $this->friendlyConflict($error);
 
         } catch (Throwable $error) {
 
@@ -290,24 +384,11 @@ class RouteService
     }
 
 
-    // One order delivered, with its electronic proof of delivery
-    // (a signature or a photo, mandatory). The proof file, the order's
-    // new status and the stop are saved together. When the last order
-    // is delivered, the route is completed.
-    public function markDelivered(
-        array $courier,
-        int $routeId,
-        int $orderId,
-        string $podType,
-        ?array $file
-    ): array {
-
-        if (!in_array($podType, ['signature', 'photo'], true)) {
-            throw new InvalidArgumentException('Proof must be a signature or a photo.', 422);
-        }
-
-        $extension = $this->validateProofImage($file);
-        $filePath = null;
+    // Changes the order of the stops before the route starts.
+    // $orderIds = every order of the route, in the new order.
+    public function reorderStops(array $courier, int $routeId, array $orderIds): array
+    {
+        $orderIds = array_values(array_map('intval', $orderIds));
 
         $this->db->beginTransaction();
 
@@ -315,58 +396,27 @@ class RouteService
 
             $route = $this->lockOwnRoute($courier, $routeId);
 
-            if ($route['status'] !== 'in_progress') {
-                throw new DomainException('Start the route before delivering.', 409);
+            if ($route['status'] !== 'initiated') {
+                throw new DomainException('Stops can only be reordered before the route starts.', 409);
             }
 
-            // Check that the order belongs to this route and has been re-weighed (WP4)
-            $orderStop = null;
+            $current = array_map(function (array $stop): int {
+                return (int) $stop['order_id'];
+            }, $this->routeDAO->getStops($routeId));
 
-            foreach ($this->routeDAO->getStops($routeId) as $stop) {
-                if ((int) $stop['order_id'] === $orderId) {
-                    $orderStop = $stop;
-                    break;
-                }
+            $sortedNew = $orderIds;
+            $sortedOld = $current;
+            sort($sortedNew);
+            sort($sortedOld);
+
+            if ($sortedNew !== $sortedOld) {
+                throw new InvalidArgumentException('Send every order of the route exactly once.', 422);
             }
 
-            if ($orderStop === null) {
-                throw new DomainException('Order #' . $orderId . ' is not on this route.', 404);
-            }
-
-            if ($orderStop['order_status'] === 'rto_hold') {
-                throw new DomainException('Resolve the RTO hold before delivering this order.', 409);
-            }
-
-            if ($orderStop['reweighed_at'] === null || $orderStop['real_weight_kg'] === null) {
-                throw new DomainException('The actual weight must be confirmed before delivery.', 409);
-            }
-
-            // Lock and validate the vehicle against the remaining load after re-weighing (WP4)
-            $load = $this->totalLoad($this->routeDAO->getStops($routeId));
-
-            if ($route['vehicle_id'] === null) {
-                throw new DomainException('No vehicle is assigned to this route.', 409);
-            }
-
-            $this->requireUsableVehicle($courier, (int) $route['vehicle_id'], $load);
-
-            if (!$this->routeDAO->setOrderStatus($orderId, 'in_progress', 'completed')) {
-                throw new DomainException(
-                    'Order #' . $orderId . ' is not in progress on this route.', 409
-                );
-            }
-
-            if (!$this->routeDAO->markStopDelivered($routeId, $orderId)) {
-                throw new DomainException('Order #' . $orderId . ' is not on this route.', 404);
-            }
-
-            $filePath = $this->storeProofImage($file, $orderId, $extension);
-            $this->proofDAO->create($orderId, $routeId, $podType, $filePath);
-
-            $routeCompleted = false;
-            if ($this->routeDAO->countUndeliveredStops($routeId) === 0) {
-                $this->routeDAO->finish($routeId, 'completed');
-                $routeCompleted = true;
+            $sequence = 1;
+            foreach ($orderIds as $orderId) {
+                $this->routeDAO->setStopSequence($routeId, $orderId, $sequence);
+                $sequence++;
             }
 
             $this->db->commit();
@@ -377,73 +427,10 @@ class RouteService
                 $this->db->rollBack();
             }
 
-            // Nothing was saved, so remove the image too
-            if ($filePath !== null) {
-                $fullPath = dirname(__DIR__, 2) . '/public_html/' . $filePath;
-                if (is_file($fullPath)) {
-                    unlink($fullPath);
-                }
-            }
-
             throw $error;
         }
 
-        return [
-            'route_id' => $routeId,
-            'order_id' => $orderId,
-            'order_status' => 'completed',
-            'pod_type' => $podType,
-            'file_path' => $filePath,
-            'route_completed' => $routeCompleted
-        ];
-    }
-
-
-    /* ========== Proof of delivery image ========== */
-
-    // The proof must be a PNG or JPG image up to 5 MB. Returns its extension.
-    private function validateProofImage(?array $file): string
-    {
-        if ($file === null || ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
-            throw new InvalidArgumentException(
-                'A signature or photo is required to confirm the delivery.', 422
-            );
-        }
-
-        if ($file['error'] !== UPLOAD_ERR_OK || $file['size'] > 5 * 1024 * 1024) {
-            throw new InvalidArgumentException(
-                'The proof image could not be uploaded (5 MB maximum).', 422
-            );
-        }
-
-        // Check the real content, not the name the browser sent
-        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
-        $types = ['image/png' => 'png', 'image/jpeg' => 'jpg'];
-
-        if (!isset($types[$mime])) {
-            throw new InvalidArgumentException('The proof must be a PNG or JPG image.', 422);
-        }
-
-        return $types[$mime];
-    }
-
-
-    // Moves the proof into public_html/uploads/pod under a name nobody can guess
-    private function storeProofImage(array $file, int $orderId, string $extension): string
-    {
-        $folder = dirname(__DIR__, 2) . '/public_html/uploads/pod';
-
-        if (!is_dir($folder) && !mkdir($folder, 0775, true)) {
-            throw new RuntimeException('Upload folder is not available.');
-        }
-
-        $fileName = 'order' . $orderId . '_' . bin2hex(random_bytes(8)) . '.' . $extension;
-
-        if (!move_uploaded_file($file['tmp_name'], $folder . '/' . $fileName)) {
-            throw new RuntimeException('Could not save the proof of delivery.');
-        }
-
-        return 'uploads/pod/' . $fileName;
+        return ['route_id' => $routeId, 'order_ids' => $orderIds];
     }
 
 
@@ -516,8 +503,27 @@ class RouteService
     }
 
 
-    // Throws unless the vehicle is the courier's and can carry the load
-    private function requireUsableVehicle(array $courier, int $vehicleId, array $load): void
+    // A clear message instead of a database error when two requests collide:
+    // 1062 = a unique key stopped a second active route / the same order twice,
+    // 1213 / 1205 = deadlock / lock wait timeout (the other request won)
+    private function friendlyConflict(PDOException $error): Throwable
+    {
+        $code = (int) ($error->errorInfo[1] ?? 0);
+
+        if (in_array($code, [1062, 1213, 1205], true)) {
+            return new DomainException(
+                'Someone else changed these orders at the same time. Reload and try again.',
+                409
+            );
+        }
+
+        return $error;
+    }
+
+
+    // Throws unless the vehicle is the courier's and can carry the load.
+    // Also used by ProofOfDeliveryService before each delivery (WP4 re-weighing).
+    public function requireUsableVehicle(array $courier, int $vehicleId, array $load): void
     {
         foreach ($this->vehicleService->getCourierVehicles($courier) as $vehicle) {
 

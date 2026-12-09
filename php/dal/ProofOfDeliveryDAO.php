@@ -4,6 +4,7 @@
  * ProofOfDeliveryDAO
  * Data Access Layer for Proof of Delivery (e-POD) persistence,
  * active delivery lookup, and completed deliveries history.
+ * Order / stop / route status changes are in RouteDAO (one place only).
  */
 
 require_once __DIR__ . '/Database.php';
@@ -200,79 +201,6 @@ class ProofOfDeliveryDAO
         $stmt =$this->db->prepare($sql);$stmt->execute([$orderId,$routeId, $podType,$filePath]);
 
         return (int) $this->db->lastInsertId();
-    }
-
-    // Marks the order as completed
-    public function markOrderCompleted(int $orderId): bool
-    {
-        $sql = "
-            UPDATE orders
-            SET status = 'completed',
-                completed_at = CURRENT_TIMESTAMP
-            WHERE order_id = ?
-              AND status = 'in_progress'
-              AND reweighed_at IS NOT NULL
-              AND real_weight_kg IS NOT NULL
-        ";
-
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute([$orderId]);
-
-        return $stmt->rowCount() === 1;
-    }
-
-    // Marks the stop as delivered (also serves as courier's last drop-off location in WP3)
-    public function markRouteStopDelivered(int $routeId, int$orderId): bool
-    {
-        $sql = "
-            UPDATE route_stop
-            SET delivered_at = CURRENT_TIMESTAMP
-            WHERE route_id = ?
-              AND order_id = ?
-              AND delivered_at IS NULL
-        ";
-
-        $stmt =$this->db->prepare($sql);$stmt->execute([$routeId,$orderId]);
-
-        return $stmt->rowCount() === 1;
-    }
-
-    // Counts how many stops in the route are still undelivered
-    // Orders on RTO hold remain pending, while returned orders are resolved (WP4).
-    public function countRemainingStops(int $routeId): int
-    {
-        $sql = "
-            SELECT COUNT(*)
-            FROM route_stop rs
-            INNER JOIN orders o
-                ON rs.order_id = o.order_id
-            WHERE rs.route_id = ?
-              AND rs.attempt_no = o.attempt
-              AND rs.delivered_at IS NULL
-              AND o.status IN ('initiated', 'in_progress', 'rto_hold')
-        ";
-
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute([$routeId]);
-
-        return (int) $stmt->fetchColumn();
-    }
-
-    // Marks the entire route as completed when all stops have been delivered
-    public function markRouteCompleted(int $routeId): bool
-    {
-        $sql = "
-            UPDATE route
-            SET status = 'completed',
-                completed_at = CURRENT_TIMESTAMP
-            WHERE route_id = ?
-              AND status IN ('initiated', 'in_progress')
-        ";
-
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute([$routeId]);
-
-        return $stmt->rowCount() === 1;
     }
 
     // Reads a single POD by order_id

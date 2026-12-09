@@ -2,16 +2,20 @@
 
 /*
  * ProofOfDeliveryService
- * Business rules for registering Proof of Delivery (signature or photo),
- * persisting the file under public_html/uploads/pod, completing
- * the order / route stop atomically, and listing completed deliveries.
+ * THE place where an order is delivered. Business rules for registering
+ * Proof of Delivery (signature or photo), saving the image under
+ * public_html/uploads/pod, and completing the order, its route stop and
+ * (after the last stop) the route, all in one transaction. Also lists
+ * completed deliveries.
+ *
+ * Route rules it needs (vehicle check, route status changes) come from
+ * RouteService / RouteDAO, so they are written only once.
  */
 
 require_once __DIR__ . '/../dal/Database.php';
 require_once __DIR__ . '/../dal/ProofOfDeliveryDAO.php';
 require_once __DIR__ . '/../dal/RouteDAO.php';
 require_once __DIR__ . '/RouteService.php';
-require_once __DIR__ . '/VehicleService.php';
 
 class ProofOfDeliveryService
 {
@@ -28,7 +32,6 @@ class ProofOfDeliveryService
     private ProofOfDeliveryDAO $podDAO;
     private RouteDAO $routeDAO;
     private RouteService $routeService;
-    private VehicleService $vehicleService;
 
     public function __construct()
     {
@@ -36,7 +39,6 @@ class ProofOfDeliveryService
         $this->podDAO = new ProofOfDeliveryDAO();
         $this->routeDAO = new RouteDAO();
         $this->routeService = new RouteService();
-        $this->vehicleService = new VehicleService();
     }
 
     // Returns the active order details for the POD page
@@ -177,8 +179,18 @@ class ProofOfDeliveryService
 
             $routeId = (int) $locked['route_id'];
 
-            // Validate vehicle capacity using the remaining load after re-weighing (WP4)
-            $this->validateRemainingLoad($courier, $routeId);
+            // The vehicle must still carry what is left after re-weighing (WP4)
+            $route = $this->routeDAO->getByIdForUpdate($routeId);
+
+            if ($route['vehicle_id'] === null) {
+                throw new DomainException('No vehicle is assigned to this route.', 409);
+            }
+
+            $this->routeService->requireUsableVehicle(
+                $courier,
+                (int) $route['vehicle_id'],
+                $this->routeService->totalLoad($this->routeDAO->getStops($routeId))
+            );
 
             // Store image on disk under public_html/uploads/pod
             $storedRelativePath = $this->storeImageFile(
@@ -193,13 +205,15 @@ class ProofOfDeliveryService
                 $storedRelativePath
             );
 
-            if (!$this->podDAO->markOrderCompleted($orderId)) {
+            // Order, stop and route are updated with the same RouteDAO
+            // methods the rest of the route code uses
+            if (!$this->routeDAO->setOrderStatus($orderId, 'in_progress', 'completed')) {
                 throw new DomainException(
                     'Could not update the order status to completed.', 409
                 );
             }
 
-            if (!$this->podDAO->markRouteStopDelivered($routeId, $orderId)) {
+            if (!$this->routeDAO->markStopDelivered($routeId, $orderId)) {
                 throw new DomainException(
                     'Could not mark the route stop as delivered.', 409
                 );
@@ -207,8 +221,8 @@ class ProofOfDeliveryService
 
             // If no undelivered stops remain in this route, complete the route too
             $routeCompleted = false;
-            if ($this->podDAO->countRemainingStops($routeId) === 0) {
-                $routeCompleted = $this->podDAO->markRouteCompleted($routeId);
+            if ($this->routeDAO->countUndeliveredStops($routeId) === 0) {
+                $routeCompleted = $this->routeDAO->finish($routeId, 'completed');
             }
 
             $this->db->commit();
@@ -233,46 +247,6 @@ class ProofOfDeliveryService
 
             throw $e;
         }
-    }
-
-    // Checks whether the assigned vehicle can carry the remaining load (WP4)
-    private function validateRemainingLoad(array $courier, int $routeId): void
-    {
-        $route = $this->routeDAO->getByIdForUpdate($routeId);
-
-        if ($route === null || $route['vehicle_id'] === null) {
-            throw new DomainException(
-                'No vehicle is assigned to this route.', 409
-            );
-        }
-
-        if ((int) $route['courier_id'] !== (int) $courier['user_id']) {
-            throw new DomainException('Route not found.', 404);
-        }
-
-        $load = $this->routeService->totalLoad($this->routeDAO->getStops($routeId));
-
-        foreach ($this->vehicleService->getCourierVehicles($courier) as $vehicle) {
-            if ((int) $vehicle['vehicle_id'] !== (int) $route['vehicle_id']) {
-                continue;
-            }
-
-            $problem = $this->routeService->vehicleProblem(
-                $vehicle,
-                $load['weight_kg'],
-                $load['volume_m3']
-            );
-
-            if ($problem !== '') {
-                throw new DomainException(
-                    'Vehicle ' . $vehicle['license_plate'] . ' cannot be used: ' . $problem . '.', 422
-                );
-            }
-
-            return;
-        }
-
-        throw new DomainException('Vehicle not found.', 404);
     }
 
     private function validateImageFile(?array $file, string $podType): void
