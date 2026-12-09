@@ -166,7 +166,11 @@ INSERT INTO orders (order_id, client_id, dtype_id, tariff_id, origin_address, or
   (15, 11, 3, 2, 'Avenida da Boavista, Porto', 41.157900, -8.629100, 'Avenida dos Aliados, Porto', 41.148600, -8.611100, 3.10, 12.000, 0.0400, 16.15, NULL, 'pending_payment', 1, NULL, NULL, NULL, NULL, NULL, NOW() - INTERVAL 30 MINUTE, NULL, NULL),
   (16, 9, 1, 2, 'Avenida dos Aliados, Porto', 41.148600, -8.611100, 'Rua Dr. Roberto Frias, Porto', 41.178000, -8.595800, 5.60, 0.300, 0.0020, 4.86, NULL, 'pending_payment', 1, NULL, NULL, NULL, NULL, NULL, NOW() - INTERVAL 15 MINUTE, NULL, NULL),
   (17, 10, 1, 2, 'Praça do Município, Maia', 41.235700, -8.619900, 'Avenida da República, Vila Nova de Gaia', 41.133900, -8.617400, 20.00, 6.000, 0.0500, 13.50, NULL, 'cancelled', 1, NULL, NULL, NULL, NULL, NULL, NOW() - INTERVAL 4320 MINUTE, NULL, NULL),
-  (18, 11, 1, 2, 'Rua Brito Capelo, Matosinhos', 41.182400, -8.689400, 'Avenida da Liberdade, Braga', 41.550300, -8.420000, 58.00, 12.000, 0.0400, 29.30, NULL, 'returned', 1, 16.000, 6, NOW() - INTERVAL 8580 MINUTE, 24.40, 'Real weight 16.000 kg is above the declared 12.000 kg.', NOW() - INTERVAL 8640 MINUTE, NOW() - INTERVAL 8635 MINUTE, NOW() - INTERVAL 5760 MINUTE);
+  (18, 11, 1, 2, 'Rua Brito Capelo, Matosinhos', 41.182400, -8.689400, 'Avenida da Liberdade, Braga', 41.550300, -8.420000, 58.00, 12.000, 0.0400, 29.30, NULL, 'returned', 1, 16.000, 6, NOW() - INTERVAL 8580 MINUTE, 24.40, 'Real weight 16.000 kg is above the declared 12.000 kg.', NOW() - INTERVAL 8640 MINUTE, NOW() - INTERVAL 8635 MINUTE, NOW() - INTERVAL 5760 MINUTE),
+  -- Paid and offered to couriers by dispatch (demo: see dispatch_proposal)
+  (19, 9, 1, 2, 'Avenida dos Aliados, Porto', 41.148600, -8.611100, 'Avenida da Boavista, Porto', 41.157900, -8.629100, 4.20, 2.500, 0.0120, 4.93, 'Leave with the concierge', 'paid', 1, NULL, NULL, NULL, NULL, NULL, NOW() - INTERVAL 25 MINUTE, NOW() - INTERVAL 20 MINUTE, NULL),
+  (20, 10, 1, 2, 'Avenida da República, Vila Nova de Gaia', 41.133900, -8.617400, 'Rua Brito Capelo, Matosinhos', 41.182400, -8.689400, 12.40, 6.000, 0.0500, 10.46, NULL, 'paid', 1, NULL, NULL, NULL, NULL, NULL, NOW() - INTERVAL 22 MINUTE, NOW() - INTERVAL 18 MINUTE, NULL),
+  (21, 11, 1, 2, 'Avenida da Boavista, Porto', 41.157900, -8.629100, 'Praça do Município, Maia', 41.235700, -8.619900, 14.80, 7.500, 0.0900, 13.82, NULL, 'paid', 1, NULL, NULL, NULL, NULL, NULL, NOW() - INTERVAL 20 MINUTE, NOW() - INTERVAL 15 MINUTE, NULL);
 
 INSERT INTO order_line (order_id, product_id, quantity) VALUES
   (1, 1, 1),
@@ -186,7 +190,10 @@ INSERT INTO order_line (order_id, product_id, quantity) VALUES
   (15, 7, 1),
   (16, 1, 1),
   (17, 5, 1),
-  (18, 7, 1);
+  (18, 7, 1),
+  (19, 2, 1),
+  (20, 5, 1),
+  (21, 6, 1);
 
 -- ---------------- Payments (WP1 and WP4) ----------------
 INSERT INTO payment (order_id, purpose, amount, gateway_reference, status, created_at, paid_at) VALUES
@@ -204,6 +211,9 @@ INSERT INTO payment (order_id, purpose, amount, gateway_reference, status, creat
   (12, 'order', 13.18, 'MG-100012', 'succeeded', NOW() - INTERVAL 296 MINUTE, NOW() - INTERVAL 295 MINUTE),
   (13, 'order', 135.70, 'MG-100013', 'succeeded', NOW() - INTERVAL 6 MINUTE, NOW() - INTERVAL 5 MINUTE),
   (14, 'order', 7.70, 'MG-100014', 'succeeded', NOW() - INTERVAL 36 MINUTE, NOW() - INTERVAL 35 MINUTE),
+  (19, 'order', 4.93, 'MG-100019', 'succeeded', NOW() - INTERVAL 21 MINUTE, NOW() - INTERVAL 20 MINUTE),
+  (20, 'order', 10.46, 'MG-100020', 'succeeded', NOW() - INTERVAL 19 MINUTE, NOW() - INTERVAL 18 MINUTE),
+  (21, 'order', 13.82, 'MG-100021', 'succeeded', NOW() - INTERVAL 16 MINUTE, NOW() - INTERVAL 15 MINUTE),
   (18, 'order', 29.30, 'MG-100018', 'succeeded', NOW() - INTERVAL 8636 MINUTE, NOW() - INTERVAL 8635 MINUTE),
   (15, 'order', 16.15, 'MG-200015', 'failed', NOW() - INTERVAL 25 MINUTE, NULL),
   (3, 'rto_adjustment', 21.05, 'MG-300003', 'succeeded', NOW() - INTERVAL 79080 MINUTE, NOW() - INTERVAL 79050 MINUTE),
@@ -257,7 +267,16 @@ INSERT INTO dispatch_proposal (order_id, courier_id, distance_km, offered_at, ex
   (11, 5, 1.20, NOW() - INTERVAL 61 MINUTE, NOW() - INTERVAL 60 MINUTE, 'accepted', NOW() - INTERVAL 60 MINUTE),
   (14, 4, 2.10, NOW() - INTERVAL 38 MINUTE, NOW() - INTERVAL 37 MINUTE, 'declined', NOW() - INTERVAL 37 MINUTE),
   (14, 5, 4.60, NOW() - INTERVAL 37 MINUTE, NOW() - INTERVAL 36 MINUTE, 'expired', NULL),
-  (13, 6, 5.80, NOW(), NOW() + INTERVAL 60 SECOND, 'pending', NULL);
+  (13, 6, 5.80, NOW() - INTERVAL 4 MINUTE, NOW() - INTERVAL 3 MINUTE, 'expired', NULL),
+  -- DEMO OFFERS: open for 7 days so the presentation always has orders to
+  -- show (the real dispatcher, WP3, gives each offer 60 seconds).
+  -- Diogo: visible but locked while route 9 is active; after he finishes
+  -- route 9 he can accept one, or combine them in the Route Builder.
+  (14, 4, 2.10, NOW(), NOW() + INTERVAL 7 DAY, 'pending', NULL),
+  (19, 4, 1.40, NOW(), NOW() + INTERVAL 7 DAY, 'pending', NULL),
+  (21, 4, 3.30, NOW(), NOW() + INTERVAL 7 DAY, 'pending', NULL),
+  -- Ana: fits her bike; visible while she still has route 10 to start
+  (20, 5, 2.60, NOW(), NOW() + INTERVAL 7 DAY, 'pending', NULL);
 
 -- WP4: Set payment deadlines for existing RTO sample orders.
 UPDATE orders

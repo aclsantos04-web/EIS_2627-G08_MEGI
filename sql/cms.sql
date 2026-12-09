@@ -232,7 +232,7 @@ CREATE TABLE orders (
   CONSTRAINT fk_order_dtype     FOREIGN KEY (dtype_id)     REFERENCES delivery_type(dtype_id),
   CONSTRAINT fk_order_tariff    FOREIGN KEY (tariff_id)    REFERENCES tariff(tariff_id),
   CONSTRAINT fk_order_reweigher FOREIGN KEY (reweighed_by) REFERENCES `user`(user_id),
-  INDEX idx_order_status (status)
+  INDEX idx_order_status (status),
   INDEX idx_order_rto_deadline (status, rto_payment_deadline)
 ) ENGINE=InnoDB;
 
@@ -254,6 +254,7 @@ CREATE TABLE payment (
   purpose            ENUM('order','rto_adjustment') NOT NULL DEFAULT 'order',
   amount             DECIMAL(10,2) NOT NULL,
   gateway_reference  VARCHAR(100),                   -- id returned by MockGateway
+  checkout_url       VARCHAR(500),                   -- MockGateway hosted checkout page (WP1)
   status             ENUM('pending','succeeded','failed') NOT NULL DEFAULT 'pending',
   created_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   paid_at            DATETIME,
@@ -265,7 +266,7 @@ CREATE TABLE payment (
 -- =====================================================================
 
 -- A courier's trip with one vehicle (ER: Route, Performs, Used-in).
--- Rule (in PHP): one route 'initiated' or 'in_progress' per courier at a time.
+-- Rule: one route 'initiated' or 'in_progress' per courier at a time (PHP + uq_route_one_active).
 -- vehicle_id may be NULL while 'initiated': a courier who accepts a single order
 -- chooses the vehicle when starting. A route that started or was completed must have one.
 CREATE TABLE route (
@@ -278,7 +279,14 @@ CREATE TABLE route (
   completed_at  DATETIME,
   CONSTRAINT fk_route_courier FOREIGN KEY (courier_id) REFERENCES `user`(user_id),
   CONSTRAINT fk_route_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicle(vehicle_id),
-  CONSTRAINT chk_route_vehicle CHECK (status IN ('initiated', 'cancelled') OR vehicle_id IS NOT NULL)
+  -- = courier_id while the route is unfinished, NULL afterwards. The UNIQUE key
+  -- below makes "one active route per courier" a database rule as well, so two
+  -- requests sent at the same moment can't both create a route.
+  active_courier_id INT UNSIGNED AS
+                    (IF(status IN ('initiated', 'in_progress'), courier_id, NULL)) STORED,
+  CONSTRAINT chk_route_vehicle CHECK (status IN ('initiated', 'cancelled') OR vehicle_id IS NOT NULL),
+  UNIQUE KEY uq_route_one_active (active_courier_id),
+  INDEX idx_route_courier_status (courier_id, status)
 ) ENGINE=InnoDB;
 
 -- WP2: 1 route : N orders. Also keeps every delivery attempt of an order.
@@ -290,6 +298,9 @@ CREATE TABLE route_stop (
   attempt_no     TINYINT UNSIGNED NOT NULL DEFAULT 1,
   delivered_at   DATETIME,                       -- last drop-off = courier's location (WP3)
   PRIMARY KEY (route_id, order_id),
+  -- An order's delivery attempt can be on only one route (a cancelled route
+  -- gives the order attempt + 1, so it can join a new route afterwards).
+  UNIQUE KEY uq_stop_order_attempt (order_id, attempt_no),
   CONSTRAINT fk_stop_route FOREIGN KEY (route_id) REFERENCES route(route_id) ON DELETE CASCADE,
   CONSTRAINT fk_stop_order FOREIGN KEY (order_id) REFERENCES orders(order_id)
 ) ENGINE=InnoDB;
@@ -306,7 +317,8 @@ CREATE TABLE dispatch_proposal (
   responded_at  DATETIME,
   CONSTRAINT fk_proposal_order   FOREIGN KEY (order_id)   REFERENCES orders(order_id),
   CONSTRAINT fk_proposal_courier FOREIGN KEY (courier_id) REFERENCES `user`(user_id),
-  INDEX idx_proposal_courier_response (courier_id, response)
+  INDEX idx_proposal_courier_response (courier_id, response),
+  INDEX idx_proposal_order_response (order_id, response)
 ) ENGINE=InnoDB;
 
 -- e-POD, not checked by anyone (forum answer) (ER: ProofOfDelivery, Has-POD).

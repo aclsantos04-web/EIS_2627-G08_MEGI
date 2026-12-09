@@ -256,4 +256,86 @@
         flex: 1;
     }
 
+/* ---------- RTO payment settings (WP4) ---------- */
+
+.rto-settings {
+    margin-bottom: 24px;
+}
+
+.rto-settings-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 24px;
+}
+
+#rtoSettingsForm .form-group {
+    margin-bottom: 20px;
+}
+
+#rtoSettingsForm input {
+    min-height: 44px;
+}
+
+#rtoSettingsForm small {
+    display: block;
+    margin-top: 6px;
+}
+
+#rtoSettingsForm .form-actions {
+    margin-top: 24px;
+}
+
+#rtoSettingsForm button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+#rtoSettingsMessage:empty {
+    display: none;
+}
+
+#rtoSettingsMessage:not(:empty) {
+    padding: 12px 14px;
+    margin-top: 16px;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+#rtoSettingsMessage.success {
+    background: var(--success-bg);
+    color: var(--success);
+    border: 1px solid var(--success);
+}
+
+#rtoSettingsMessage.error {
+    background: var(--danger-bg);
+    color: var(--danger);
+    border: 1px solid var(--danger);
+}
+
+#rtoSettingsMessage.info {
+    background: var(--page-soft);
+    color: var(--primary);
+}
+
+@media (max-width: 1050px) {
+
+    .rto-settings-grid {
+        grid-template-columns: 1fr;
+    }
+
+}
+
+@media (max-width: 760px) {
+
+    #rtoSettingsForm .form-actions {
+        flex-wrap: wrap;
+    }
+
+    #rtoSettingsForm .form-actions .btn {
+        flex: 1;
+    }
+}
 }

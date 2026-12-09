@@ -1,0 +1,8 @@
+# Browsers must check with the server before reusing a cached page,
+# script or stylesheet, so everyone sees the latest version after a
+# git pull (unchanged files still load from the cache: 304).
+<IfModule mod_headers.c>
+    <FilesMatch "\.(html|js|css)$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+</IfModule>
