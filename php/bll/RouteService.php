@@ -75,6 +75,7 @@ class RouteService
                 'reweighed_at' => $stop['reweighed_at'],
                 'rto_extra_fee' => $stop['rto_extra_fee'] === null ? null : (float) $stop['rto_extra_fee'],
                 'rto_reason' => $stop['rto_reason'],
+                'rto_payment_deadline' => $stop['rto_payment_deadline'],
                 'volume_m3' => (float) $stop['volume_m3'],
                 'notes' => $stop['notes'],
                 'products' => $stop['products'] === null ? [] : explode('||', $stop['products']),

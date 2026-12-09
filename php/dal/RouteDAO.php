@@ -117,6 +117,7 @@ class RouteDAO
                 o.reweighed_at,
                 o.rto_extra_fee,
                 o.rto_reason,
+                o.rto_payment_deadline,
                 o.declared_volume_m3 AS volume_m3,
                 o.notes,
                 dt.name AS delivery_type,
@@ -140,6 +141,7 @@ class RouteDAO
             INNER JOIN `user` c
                 ON o.client_id = c.user_id
             WHERE s.route_id = ?
+              AND o.status <> 'rto_expired'
             ORDER BY s.stop_sequence
         ";
 
