@@ -25,8 +25,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     /* ---------- Retrieve outstanding payments ---------- */
 
-    async function loadPayments() {
-
+async function loadPayments(recover = false) {
         const response = await fetch("api/payments.php", {
             method: "POST",
             credentials: "same-origin",
@@ -52,6 +51,52 @@ document.addEventListener("DOMContentLoaded", async () => {
         tableBody.replaceChildren();
 
         const payments = result.data;
+        
+        if (recover) {
+
+            let changed = false;
+            let verificationFailed = false;
+
+            for (const payment of payments) {
+
+                if (!payment.pending_payment_id) {
+                    continue;
+                }
+
+                try {
+
+                    const verified = await CMSPayments.verifyPayment(
+                        Number(payment.pending_payment_id)
+                    );
+
+                    if (verified.status !== "pending") {
+
+                        handlePaymentResult(verified);
+                        changed = true;
+                    }
+
+                } catch (error) {
+
+                    console.warn(
+                        "Unable to recover payment:",
+                        error
+                    );
+
+                    verificationFailed = true;
+                }
+            }
+
+            if (verificationFailed) {
+                showMessage(
+                    "Some payments could not be verified. Please try again later."
+                );
+            }
+
+            if (changed) {
+                return loadPayments(false);
+            }
+        }
+
 
         section.hidden =
             payments.length === 0 &&
@@ -90,9 +135,41 @@ document.addEventListener("DOMContentLoaded", async () => {
             ? "Order Payment"
             : "RTO Adjustment";
 
+        // RTO payment deadline (WP4)
+        const isRto = payment.purpose === "rto_adjustment";
+        const deadlineExpired = isRto && Number(payment.deadline_expired) === 1;
+        const typeCell = createCell(type);
+
+        if (isRto && payment.rto_payment_deadline) {
+
+            const deadline = document.createElement("small");
+            deadline.className = "text-muted";
+            deadline.style.display = "block";
+
+            const date = new Date(
+                payment.rto_payment_deadline.replace(" ", "T")
+            );
+
+            deadline.textContent = "Due: " + date.toLocaleString("en-GB", {
+                dateStyle: "medium",
+                timeStyle: "short"
+            });
+
+            typeCell.append(deadline);
+
+            if (deadlineExpired) {
+
+                const expired = document.createElement("span");
+                expired.className = "badge badge-danger";
+                expired.textContent = "Deadline Expired";
+
+                typeCell.append(document.createElement("br"), expired);
+            }
+        }
+
         row.append(
             createCell("#" + payment.order_id),
-            createCell(type),
+            typeCell,
             createCell(formatCurrency(payment.amount))
         );
 
@@ -103,13 +180,18 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         actionCell.append(actions);
 
-        /* ---------- Pay Now button ---------- */
+        /* ---------- Pay Now / Check Payment Status button ---------- */
 
         const payButton = document.createElement("button");
 
         payButton.type = "button";
-        payButton.className = "btn btn-primary btn-small";
-payButton.textContent = "Pay Now";
+        payButton.className = deadlineExpired
+            ? "btn btn-outline btn-small"
+            : "btn btn-primary btn-small";
+
+        payButton.textContent = deadlineExpired
+            ? "Check Payment Status"
+            : "Pay Now";
 
         payButton.addEventListener("click", async () => {
 
@@ -118,9 +200,36 @@ payButton.textContent = "Pay Now";
             busy = true;
             payButton.disabled = true;
 
-            showMessage("Initializing payment...");
+            showMessage(deadlineExpired
+                ? "Checking payment status..."
+                : "Initializing payment...");
 
             try {
+
+                // After the RTO deadline, only existing payments can be verified (WP4)
+                if (deadlineExpired) {
+
+                    if (!payment.pending_payment_id) {
+
+                        showMessage("The RTO payment deadline has expired.");
+                        await loadPayments();
+                        return;
+                    }
+
+                    const result = await CMSPayments.verifyPayment(
+                        Number(payment.pending_payment_id)
+                    );
+
+                    handlePaymentResult(result);
+
+                    if (result.status === "failed") {
+                        showMessage("The RTO payment deadline has expired. A new payment cannot be initiated.");
+                    }
+
+                    await loadPayments();
+
+                    return;
+                }
 
                 const result = await CMSPayments.startPayment(
                     Number(payment.order_id),
@@ -269,16 +378,14 @@ await CMSPayments.cancelOrder(
 
         showMessage(error.message);
     }
+/* ---------- Initialize payment panel ---------- */
 
-    /* ---------- Initialize payment panel ---------- */
+try {
 
-    try {
+    await loadPayments(true);
 
-        await loadPayments();
+} catch (error) {
 
-    } catch (error) {
-
-        showMessage(error.message);
-    }
-
+    showMessage(error.message);
+}
 });

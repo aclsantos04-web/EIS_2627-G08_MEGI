@@ -1,17 +1,15 @@
+
 <?php
 
-/*
- * MockGateway configuration template.
- *
- * Copy this file to payment.config.local.php
- * and insert your own gateway credentials.
- *
- * Never commit payment.config.local.php.
- */
-
 return [
-    'base_url' => 'https://mockgateway.com/api/base/YOUR_GATEWAY_ID',
-    'api_key' => 'test_6gSeGiOYMRsiqmfPTCHfbI0mJo3WwDAZA6z',
+    'base_url' => 'https://mockgateway.com/api/base/mollie-dr6cxy',
+    'api_key' => 'YOUR_MOLLIE_API_KEY',
     'currency' => 'EUR',
-    'redirect_url' => 'http://localhost:8080/cms/my-orders.html'
+    'redirect_url' => 'http://localhost:8080/cms/my-orders.html',
+
+    'paypal' => [
+        'base_url' => 'https://mockgateway.com/api/base/paypal-rnedbj',
+        'client_id' => 'YOUR_PAYPAL_CLIENT_ID',
+        'client_secret' => 'YOUR_PAYPAL_CLIENT_SECRET'
+    ]
 ];
