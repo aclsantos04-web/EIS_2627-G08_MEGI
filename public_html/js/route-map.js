@@ -191,11 +191,11 @@ function drawRouteMap(mapId, points) {
 // then every drop-off, both in stop order (the courier collects all the
 // parcels, then delivers them). A parcel already picked up (weighed,
 // WP4) needs no pickup point. Delivered stops are left out.
-// Returned orders and orders on RTO hold are also excluded (WP4).
+// Returned, expired and RTO hold orders are also excluded (WP4).
 function routePointsFromStops(stops) {
     const remaining = stops.filter(function (stop) {
         return !stop.delivered_at &&
-            !["completed", "returned", "cancelled", "rto_hold"].includes(stop.order_status);
+            !["completed", "returned", "cancelled", "rto_hold", "rto_expired"].includes(stop.order_status);
     });
 
     // number = the order's position on the route (1, 2, 3...), kept even

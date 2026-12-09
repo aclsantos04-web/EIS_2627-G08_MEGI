@@ -458,10 +458,10 @@ class RouteService
 
         foreach ($orders as $order) {
 
-            // Delivered and returned orders no longer contribute to the remaining load (WP4)
+            // Delivered, returned, cancelled and expired orders no longer contribute to the remaining load (WP4)
             $status = $order['order_status'] ?? $order['status'] ?? null;
 
-            if (in_array($status, ['completed', 'returned', 'cancelled'], true)) {
+            if (in_array($status, ['completed', 'returned', 'cancelled', 'rto_expired'], true)) {
                 continue;
             }
 
