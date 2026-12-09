@@ -264,6 +264,84 @@
         </div>
 
 
+        <!-- RTO payment settings (WP4) -->
+
+        <section class="card pricing-card rto-settings">
+
+            <h2>Return to Origin (RTO)</h2>
+
+            <p class="text-muted">
+                Configure the payment deadline for additional RTO charges.
+            </p>
+
+            <div class="rto-settings-grid">
+
+                <form id="rtoSettingsForm">
+
+                    <div class="form-group">
+                        <label for="rtoPaymentDays">
+                            Payment Deadline (days)
+                        </label>
+
+                        <input type="number"
+                               id="rtoPaymentDays"
+                               min="1"
+                               max="365"
+                               step="1"
+                               required
+                               disabled>
+
+                        <small class="text-muted" id="currentRtoDeadline">
+                            Loading current configuration...
+                        </small>
+                    </div>
+
+                    <p id="rtoSettingsMessage"
+                       role="status"
+                       aria-live="polite"></p>
+
+                    <div class="form-actions">
+
+                        <button type="button"
+                                id="resetRtoSettings"
+                                class="btn btn-outline"
+                                disabled>
+                            Reset
+                        </button>
+
+                        <button type="submit"
+                                id="saveRtoSettings"
+                                class="btn btn-primary"
+                                disabled>
+                            Save Settings
+                        </button>
+
+                    </div>
+
+                </form>
+
+                <div class="pricing-formula">
+
+                    <h3>RTO Payment Policy</h3>
+
+                    <p>
+                        The new deadline applies only to orders entering
+                        RTO after the configuration is updated.
+                    </p>
+
+                    <p>
+                        Unpaid orders are removed from the courier's active
+                        route after expiration, once any pending payment
+                        has been resolved. No refund is issued.
+                    </p>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
         <!-- Tariff history -->
 
         <section class="card pricing-card tariff-history">
@@ -311,6 +389,7 @@
 </div>
 
 <script src="js/admin-pricing.js"></script>
+<script src="js/admin-rto-settings.js"></script>
 
 <script
     src="js/topbar.js"
