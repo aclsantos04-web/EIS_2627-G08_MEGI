@@ -8,6 +8,7 @@
 
 require_once __DIR__ . '/_json.php';
 require_once __DIR__ . '/../../php/bll/AuthService.php';
+require_once __DIR__ . '/../../php/bll/RtoMaintenanceService.php';
 
 class AuthSession
 {
@@ -58,6 +59,22 @@ class AuthSession
             // Keep session information synchronized
             $_SESSION['username'] = $user['username'];
             $_SESSION['role'] = $user['role'];
+
+            // Periodically check expired RTO orders (WP4)
+            if (time() - ($_SESSION['last_rto_maintenance'] ?? 0) >= 60) {
+
+                $_SESSION['last_rto_maintenance'] = time();
+
+                try {
+
+                    $rtoMaintenance = new RtoMaintenanceService();
+                    $rtoMaintenance->run();
+
+                } catch (Throwable $e) {
+
+                    error_log('RTO maintenance failed: ' . $e->getMessage());
+                }
+            }
 
             return $user;
 
