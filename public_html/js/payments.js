@@ -272,14 +272,25 @@ window.CMSPayments = (() => {
         return verifyPayment(Number(paymentId));
     }
 
+    async function cancelOrder(orderId) {
+
+        return request({
+            action: "cancel_order",
+            order_id: orderId
+        });
+    }
+
 
     /* ---------- Public interface ---------- */
 
+ 
     return {
         startPayment,
+        cancelOrder,
         verifyPayment,
         handleReturn,
         verifyPendingPayment
     };
+
 
 })();

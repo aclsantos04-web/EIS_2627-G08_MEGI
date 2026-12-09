@@ -187,5 +187,6 @@ async function loadOrders() {
 
 // Refresh the order list after a successful payment (payment-panel.js)
 document.addEventListener("cms:payment-confirmed", loadOrders);
+document.addEventListener("cms:order-cancelled", loadOrders);
 
 loadOrders();

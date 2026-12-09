@@ -1,11 +1,12 @@
 <?php
 
 /* RtoService
- * Validar se dados inseridos/envolvidos obedecem regras de negócio da resolução do RTO:
+ * Regras de negócio da resolução do RTO:
  * - verificar o pagamento do encargo adicional;
  * - permitir retomar a entrega após pagamento;
- * - confirmar o retorno da encomenda à origem;
- * - concluir a rota quando todas as encomendas estiverem resolvidas.
+ * - manter a encomenda associada ao courier enquanto aguarda pagamento;
+ * - registar a expiração do prazo de pagamento;
+ * - libertar a rota quando todas as encomendas estiverem resolvidas.
  */
 
 require_once __DIR__ . '/../dal/Database.php';
@@ -34,7 +35,7 @@ class RtoService
        ======================================================== */
 
     // Verifica se o encargo adicional foi pago com sucesso
-    private function isAdjustmentPaid(array $order): bool
+    private function isAdjustmentPaid(array $order, array $payments): bool
     {
         $extraFee = (float) $order['rto_extra_fee'];
 
@@ -43,13 +44,26 @@ class RtoService
             return true;
         }
 
-        $payments = $this->paymentDAO->getByOrderId((int) $order['order_id']);
-
         foreach ($payments as $payment) {
             if (
                 $payment['purpose'] === 'rto_adjustment' &&
                 $payment['status'] === 'succeeded' &&
                 (float) $payment['amount'] === $extraFee
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Verifica se existe um pagamento que ainda aguarda confirmação
+    private function hasPendingPayment(array $payments): bool
+    {
+        foreach ($payments as $payment) {
+            if (
+                $payment['purpose'] === 'rto_adjustment' &&
+                $payment['status'] === 'pending'
             ) {
                 return true;
             }
@@ -79,7 +93,13 @@ class RtoService
                 throw new DomainException('This order is not on RTO hold.', 409);
             }
 
-            $paymentConfirmed = $this->isAdjustmentPaid($order);
+            $payments = $this->paymentDAO->getByOrderAndPurposeForUpdate(
+                $orderId, 'rto_adjustment'
+            );
+
+            $paymentConfirmed = $this->isAdjustmentPaid($order, $payments);
+            $paymentPending = $this->hasPendingPayment($payments);
+            $deadlineExpired = $this->rtoDAO->hasDeadlineExpired($orderId);
 
             $this->db->commit();
 
@@ -90,7 +110,10 @@ class RtoService
                 'real_weight_kg' => (float) $order['real_weight_kg'],
                 'rto_extra_fee' => (float) $order['rto_extra_fee'],
                 'rto_reason' => $order['rto_reason'],
-                'payment_confirmed' => $paymentConfirmed
+                'rto_payment_deadline' => $order['rto_payment_deadline'],
+                'payment_confirmed' => $paymentConfirmed,
+                'payment_pending' => $paymentPending,
+                'deadline_expired' => $deadlineExpired
             ];
 
         } catch (Throwable $e) {
@@ -105,13 +128,13 @@ class RtoService
 
 
     /* ========================================================
-       RESOLVER RTO
+       RETOMAR ENTREGA
        ======================================================== */
 
     public function resolve(int $courierId, int $orderId, string $decision): array
     {
-        // Valida a decisão do courier
-        if (!in_array($decision, ['resume', 'return'], true)) {
+        // Após pagamento, a encomenda deve retomar o procedimento normal
+        if ($decision !== 'resume') {
             throw new InvalidArgumentException('Invalid RTO decision.', 422);
         }
 
@@ -136,53 +159,27 @@ class RtoService
 
             // ---------- Verificar pagamento ----------
 
-            if (!$this->isAdjustmentPaid($order)) {
+            $payments = $this->paymentDAO->getByOrderAndPurposeForUpdate(
+                $orderId, 'rto_adjustment'
+            );
+
+            if (!$this->isAdjustmentPaid($order, $payments)) {
                 throw new DomainException('The additional fee has not been paid yet.', 409);
             }
 
 
             // ---------- Retomar entrega ----------
 
-            if ($decision === 'resume') {
+            // Verifica se o veículo suporta a carga após a pesagem
+            $this->validateVehicleCapacity($routeId);
 
-                // Verifica se o veículo suporta a carga após a pesagem
-                $this->validateVehicleCapacity($routeId);
-
-                // Repõe o estado da encomenda de acordo com o estado atual da rota
-                $newStatus = $order['route_status'] === 'initiated'
-                    ? 'initiated'
-                    : 'in_progress';
-
-                $message = 'RTO resolved. Delivery can continue.';
-
-
-            // ---------- Confirmar retorno à origem ----------
-
-            } else {
-
-                $newStatus = 'returned';
-                $message = 'Order successfully returned to origin.';
-            }
-
-
-            // ---------- Atualizar encomenda ----------
+            // Repõe o estado da encomenda de acordo com o estado atual da rota
+            $newStatus = $order['route_status'] === 'initiated'
+                ? 'initiated'
+                : 'in_progress';
 
             if (!$this->rtoDAO->resolveHold($orderId, $newStatus)) {
                 throw new DomainException('Could not resolve the RTO hold.', 409);
-            }
-
-
-            // ---------- Verificar conclusão da rota ----------
-
-            $routeFinished = false;
-
-            if ($decision === 'return' && $this->rtoDAO->countRemainingOrders($routeId) === 0) {
-
-                if (!$this->rtoDAO->finishRoute($routeId)) {
-                    throw new DomainException('Could not finish the route.', 409);
-                }
-
-                $routeFinished = true;
             }
 
             $this->db->commit();
@@ -191,10 +188,10 @@ class RtoService
                 'order_id' => $orderId,
                 'route_id' => $routeId,
                 'status' => $newStatus,
-                'decision' => $decision,
+                'decision' => 'resume',
                 'payment_confirmed' => true,
-                'route_finished' => $routeFinished,
-                'message' => $message
+                'route_finished' => false,
+                'message' => 'RTO resolved. Delivery can continue.'
             ];
 
         } catch (Throwable $e) {
@@ -205,6 +202,81 @@ class RtoService
 
             throw $e;
         }
+    }
+
+
+    /* ========================================================
+       EXPIRAR ENCOMENDAS RTO
+       ======================================================== */
+
+    public function expireOverdueOrders(): int
+    {
+        $candidates = $this->rtoDAO->getExpiredCandidates();
+        $expiredCount = 0;
+
+        foreach ($candidates as $candidate) {
+
+            $orderId = (int) $candidate['order_id'];
+            $courierId = (int) $candidate['courier_id'];
+
+            $this->db->beginTransaction();
+
+            try {
+
+                // Confirma o estado da encomenda após obter o bloqueio
+                $order = $this->reweighingDAO->getCourierOrderForUpdate($orderId, $courierId);
+
+                if (
+                    $order === null ||
+                    $order['status'] !== 'rto_hold' ||
+                    !$this->rtoDAO->hasDeadlineExpired($orderId)
+                ) {
+                    $this->db->commit();
+                    continue;
+                }
+
+                // Verifica se o cliente já pagou ou tem um pagamento pendente
+                $payments = $this->paymentDAO->getByOrderAndPurposeForUpdate(
+                    $orderId, 'rto_adjustment'
+                );
+
+                if (
+                    $this->isAdjustmentPaid($order, $payments) ||
+                    $this->hasPendingPayment($payments)
+                ) {
+                    $this->db->commit();
+                    continue;
+                }
+
+                $routeId = (int) $order['route_id'];
+
+                // Regista a expiração sem devolver o pagamento inicial
+                if (!$this->rtoDAO->expireHold($orderId)) {
+                    throw new DomainException('Could not expire the RTO hold.', 409);
+                }
+
+                // Liberta o courier se já não existirem encomendas pendentes
+                if ($this->rtoDAO->countRemainingOrders($routeId) === 0) {
+
+                    if (!$this->rtoDAO->finishRoute($routeId)) {
+                        throw new DomainException('Could not finish the route.', 409);
+                    }
+                }
+
+                $this->db->commit();
+                $expiredCount++;
+
+            } catch (Throwable $e) {
+
+                if ($this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+
+                throw $e;
+            }
+        }
+
+        return $expiredCount;
     }
 
 

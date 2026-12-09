@@ -17,7 +17,7 @@ USE cms;
 SET NAMES utf8mb4;
 
 SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS proof_of_delivery, dispatch_proposal, route_stop, route,
+DROP TABLE IF EXISTS schema_migration, proof_of_delivery, dispatch_proposal, route_stop, route,
                      payment, order_line, orders, product, category,
                      rto_settings, tariff, delivery_type, alert, vehicle_document, vehicle_decision, vehicle,
                      vehicle_type, account_decision, `user`;

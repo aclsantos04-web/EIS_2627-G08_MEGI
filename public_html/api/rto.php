@@ -2,8 +2,8 @@
 
 /* API responsável pela resolução do Return to Origin (WP4).
  *
- * GET ?order_id=ID -> consulta o estado do RTO e do pagamento
- * POST -> retoma a entrega ou confirma o retorno à origem
+ * GET ?order_id=ID -> consulta o estado do RTO, pagamento e prazo
+ * POST -> retoma a entrega após confirmação do pagamento
  *
  * Frontend -> rto.php -> RtoService.php
  * -> RtoDAO.php -> Database.php -> cms
@@ -73,7 +73,7 @@ try {
 
     $decision = $input['decision'] ?? '';
 
-    if (!is_string($decision) || !in_array($decision, ['resume', 'return'], true)) {
+    if (!is_string($decision) || $decision !== 'resume') {
         JsonResponse::error('Invalid RTO decision.', 422);
     }
 
