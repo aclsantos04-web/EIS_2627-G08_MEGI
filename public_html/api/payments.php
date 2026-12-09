@@ -44,6 +44,18 @@ try {
             JsonResponse::success($result);
 
             break;
+        
+        // Retrieve payment history
+
+        case 'history':
+
+            JsonResponse::success(
+                $service->getPaymentHistory($clientId)
+            );
+
+            break;
+
+
 
         case 'cancel_order':
 

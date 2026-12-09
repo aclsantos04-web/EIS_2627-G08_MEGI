@@ -330,4 +330,31 @@ WHERE p.order_id = o.order_id
         return $stmt->rowCount() === 1;
     }
     
+
+    // Retrieve the payment history of an authenticated client
+
+    public function getPaymentHistory(int $clientId): array
+    {
+        $sql = "SELECT
+                    p.payment_id,
+                    p.order_id,
+                    p.purpose,
+                    p.amount,
+                    p.status,
+                    p.created_at,
+                    p.paid_at
+                FROM payment p
+                INNER JOIN orders o
+                    ON o.order_id = p.order_id
+                WHERE o.client_id = ?
+                ORDER BY p.created_at DESC,
+                         p.payment_id DESC";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$clientId]);
+
+        return $stmt->fetchAll();
+    }
+
+    
 }

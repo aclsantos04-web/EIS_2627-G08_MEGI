@@ -40,7 +40,8 @@ class PaymentService
                 422
             );
         }
-
+$gatewayReference = null;
+$creationAttempted = false;
         $this->db->beginTransaction();
 
         try {
@@ -164,10 +165,12 @@ class PaymentService
 
             // Initialize the external payment
 
-            $remote = $gateway->createPayment(
-                $amount,
-                $description
-            );
+$creationAttempted = true;
+
+$remote = $gateway->createPayment(
+    $amount,
+    $description
+);
 
             $gatewayReference = (string) $remote['id'];
 
@@ -196,14 +199,29 @@ class PaymentService
 
             return $result;
 
-        } catch (Throwable $e) {
+        
+} catch (Throwable $e) {
 
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
+    if ($this->db->inTransaction()) {
+        $this->db->rollBack();
+    }
 
-            throw $e;
-        }
+    // Log external payments that may require reconciliation
+
+    if ($creationAttempted) {
+
+        error_log(
+            '[CMS Payment] External payment requires reconciliation.'
+            . ' Order ID: ' . $orderId
+            . ' Purpose: ' . $purpose
+            . ' Gateway reference: '
+            . ($gatewayReference ?? 'Unknown')
+        );
+    }
+
+    throw $e;
+}
+
     }
 
 
@@ -610,6 +628,15 @@ class PaymentService
 
             throw $e;
         }
+    }
+
+    // Return the authenticated client's payment history
+
+    public function getPaymentHistory(int $clientId): array
+    {
+        return $this->paymentDAO->getPaymentHistory(
+            $clientId
+        );
     }
 
 }

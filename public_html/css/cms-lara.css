@@ -1661,3 +1661,53 @@ a.view-order:hover {
 .products-table th {
     background-color: #eaf4fb;
 }
+
+/* ==========================================
+   PASSWORD VISIBILITY TOGGLE
+========================================== */
+
+.password-wrapper {
+    position: relative;
+    width: 100%;
+}
+
+.login-container .password-wrapper {
+    margin-bottom: 8px;
+}
+
+.login-container .password-wrapper input,
+.register-container .password-wrapper input {
+    width: 100%;
+    padding-right: 75px;
+    margin-bottom: 0;
+}
+
+.login-container .password-toggle,
+.register-container .password-toggle {
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    transform: translateY(-50%);
+
+    background: transparent;
+    border: none;
+
+    color: #215394;
+    font-family: 'Inter', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+
+    padding: 5px;
+    cursor: pointer;
+}
+
+.login-container .password-toggle:hover,
+.register-container .password-toggle:hover {
+    background: transparent;
+    color: #173d70;
+    text-decoration: underline;
+}
+
+.password-wrapper input::-ms-reveal {
+    display: none;
+}

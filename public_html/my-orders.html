@@ -137,6 +137,52 @@
     background-color: #fff0f0;
 }
 
+#paymentHistorySection {
+    width: 100%;
+    max-width: 880px;
+    margin-top: 32px;
+    margin-bottom: 24px;
+}
+
+#paymentHistorySection h2 {
+    margin-bottom: 14px;
+    font-size: 20px;
+}
+
+#paymentHistorySection .orders-table {
+    min-width: 580px;
+    table-layout: auto;
+}
+
+#paymentHistorySection th,
+#paymentHistorySection td {
+    padding: 12px 16px;
+    vertical-align: middle;
+}
+
+.payment-status {
+    display: inline-block;
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.payment-status-paid {
+    background: #dcefe1;
+    color: #287044;
+}
+
+.payment-status-pending {
+    background: #fff2cc;
+    color: #987000;
+}
+
+.payment-status-failed {
+    background: #fce2e2;
+    color: #a33b3b;
+}
+
     </style>
     
     
@@ -223,6 +269,7 @@
                             <th>Products</th>
                             <th>Status</th>
                             <th>Actions</th>
+                            <th>Actions</th>
                         </tr>
                     </thead>
 
@@ -234,6 +281,38 @@
                 </table>
 
             </div>
+            
+<section id="paymentHistorySection">
+
+    <h2>Payment History</h2>
+
+    <div class="table-wrap">
+
+        <table class="orders-table">
+
+            <thead>
+                <tr>
+                    <th>Order</th>
+                    <th>Date</th>
+                    <th>Payment Type</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+
+            <tbody id="paymentHistoryRows">
+                <tr>
+                    <td colspan="6">Loading payments...</td>
+                </tr>
+            </tbody>
+
+        </table>
+
+    </div>
+
+</section>
+
+
 
         </main>
 
@@ -243,8 +322,7 @@
 <script src="js/orders.js"></script>
 <script src="js/payments.js"></script>
 <script src="js/my-orders.js"></script>
-<script src="js/payment-panel.js"></script>
-
+<script src="js/payment-panel.js?v=4"></script>
 <script src="js/topbar.js"
         data-name="Marta Ferreira"
         data-role="Client"

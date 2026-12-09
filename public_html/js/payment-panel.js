@@ -25,7 +25,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     /* ---------- Retrieve outstanding payments ---------- */
 
-async function loadPayments(recover = false) {
+    async function loadPayments(recover = false) {
+
         const response = await fetch("api/payments.php", {
             method: "POST",
             credentials: "same-origin",
@@ -51,7 +52,7 @@ async function loadPayments(recover = false) {
         tableBody.replaceChildren();
 
         const payments = result.data;
-        
+
         if (recover) {
 
             let changed = false;
@@ -97,12 +98,13 @@ async function loadPayments(recover = false) {
             }
         }
 
-
         section.hidden =
             payments.length === 0 &&
             !message.textContent;
 
         payments.forEach(renderPayment);
+
+        await loadPaymentHistory();
     }
 
     /* ---------- Create table cells ---------- */
@@ -124,6 +126,288 @@ async function loadPayments(recover = false) {
             currency: "EUR"
         });
     }
+    
+    /* ---------- Payment receipt ---------- */
+
+    function downloadReceipt(payment) {
+
+        if (payment.status !== "succeeded") {
+            return;
+        }
+
+        const receiptWindow = window.open(
+            "",
+            "_blank",
+            "width=800,height=700"
+        );
+
+        if (!receiptWindow) {
+            showMessage("Please allow pop-ups to open the receipt.");
+            return;
+        }
+
+        receiptWindow.opener = null;
+
+        const doc = receiptWindow.document;
+
+        doc.title = "CMS Receipt - " + payment.payment_id;
+        doc.documentElement.lang = "en";
+
+        const style = doc.createElement("style");
+
+        style.textContent = `
+            body {
+                font-family: Arial, sans-serif;
+                color: #172033;
+                max-width: 700px;
+                margin: 60px auto;
+                padding: 30px;
+            }
+
+            h1 {
+                color: #244f86;
+                font-size: 32px;
+                margin-bottom: 5px;
+            }
+
+            h2 {
+                margin-bottom: 30px;
+            }
+
+            table {
+                width: 100%;
+                border-collapse: collapse;
+            }
+
+            td {
+                padding: 16px 8px;
+                border-bottom: 1px solid #dce5ef;
+            }
+
+            td:first-child {
+                font-weight: bold;
+            }
+
+            td:last-child {
+                text-align: right;
+            }
+
+            .total {
+                margin-top: 30px;
+                padding: 20px;
+                background: #e8f2fa;
+                font-size: 24px;
+                font-weight: bold;
+                text-align: right;
+            }
+
+            .footer {
+                margin-top: 50px;
+                font-size: 12px;
+                color: #657487;
+                text-align: center;
+            }
+        `;
+
+        doc.head.append(style);
+
+        function addText(tag, text, className = "") {
+
+            const element = doc.createElement(tag);
+
+            element.textContent = text;
+            element.className = className;
+
+            doc.body.append(element);
+        }
+
+        addText("h1", "CMS");
+        addText("p", "Courier Management System");
+        addText("h2", "Payment Receipt");
+
+        const table = doc.createElement("table");
+
+        const fields = [
+            ["Payment reference", "#" + payment.payment_id],
+            ["Order", "#" + payment.order_id],
+            ["Payment type", payment.purpose === "order"
+                ? "Order Payment"
+                : "RTO Adjustment"],
+            ["Payment date", payment.paid_at || "Unavailable"],
+            ["Currency", "EUR"],
+            ["Status", "PAID"]
+        ];
+
+        fields.forEach(([label, value]) => {
+
+            const row = doc.createElement("tr");
+
+            const labelCell = doc.createElement("td");
+            const valueCell = doc.createElement("td");
+
+            labelCell.textContent = label;
+            valueCell.textContent = value;
+
+            row.append(labelCell, valueCell);
+            table.append(row);
+        });
+
+        doc.body.append(table);
+
+        addText(
+            "div",
+            "Total paid: " + formatCurrency(payment.amount),
+            "total"
+        );
+
+        addText(
+            "p",
+            "Simulated payment receipt — Academic project. " +
+            "This document is not a tax invoice.",
+            "footer"
+        );
+
+        receiptWindow.focus();
+        receiptWindow.print();
+    }
+
+
+
+    /* ---------- Payment History ---------- */
+
+    async function loadPaymentHistory() {
+
+        const historyRows = document.getElementById(
+            "paymentHistoryRows"
+        );
+
+        if (!historyRows) return;
+
+        function showHistoryMessage(text) {
+
+            const row = document.createElement("tr");
+            const cell = createCell(text);
+
+            cell.colSpan = 6;
+
+            row.append(cell);
+            historyRows.replaceChildren(row);
+        }
+
+        try {
+
+            const response = await fetch("api/payments.php", {
+                method: "POST",
+                credentials: "same-origin",
+                cache: "no-store",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify({
+                    action: "history"
+                })
+            });
+
+            const result = await response.json();
+
+            if (!response.ok || !result.ok) {
+                throw new Error("Unable to load payment history.");
+            }
+
+            historyRows.replaceChildren();
+
+            if (result.data.length === 0) {
+
+                showHistoryMessage(
+                    "No payment history available."
+                );
+
+                return;
+            }
+
+            result.data.forEach(payment => {
+
+                const row = document.createElement("tr");
+
+                const type = payment.purpose === "order"
+                    ? "Order Payment"
+                    : "RTO Adjustment";
+
+                const date = String(payment.created_at)
+                    .replace(
+                        /^(\d{4})-(\d{2})-(\d{2})/,
+                        "$3/$2/$1"
+                    )
+                    .slice(0, 16);
+
+                row.append(
+                    createCell("#" + payment.order_id),
+                    createCell(date),
+                    createCell(type),
+                    createCell(formatCurrency(payment.amount))
+                );
+
+                const statusCell = document.createElement("td");
+                const status = document.createElement("span");
+
+                status.className = "payment-status";
+
+                if (payment.status === "succeeded") {
+
+                    status.textContent = "Paid";
+                    status.classList.add("payment-status-paid");
+
+                } else if (payment.status === "failed") {
+
+                    status.textContent = "Failed";
+                    status.classList.add("payment-status-failed");
+
+                } else {
+
+                    status.textContent = "Pending";
+                    status.classList.add("payment-status-pending");
+                }
+
+                
+statusCell.append(status);
+row.append(statusCell);
+
+const receiptCell = document.createElement("td");
+
+if (payment.status === "succeeded") {
+
+    const receiptButton = document.createElement("button");
+
+    receiptButton.type = "button";
+    receiptButton.className = "btn btn-outline btn-small";
+
+    receiptButton.textContent = "↓ Receipt";
+
+    receiptButton.addEventListener("click", () => {
+        downloadReceipt(payment);
+    });
+
+    receiptCell.append(receiptButton);
+
+} else {
+
+    receiptCell.textContent = "—";
+}
+
+row.append(receiptCell);
+historyRows.append(row);
+
+            });
+
+        } catch (error) {
+
+            showHistoryMessage(
+                "Unable to load payment history."
+            );
+        }
+    }
 
     /* ---------- Render outstanding payment ---------- */
 
@@ -136,8 +420,12 @@ async function loadPayments(recover = false) {
             : "RTO Adjustment";
 
         // RTO payment deadline (WP4)
+
         const isRto = payment.purpose === "rto_adjustment";
-        const deadlineExpired = isRto && Number(payment.deadline_expired) === 1;
+
+        const deadlineExpired =
+            isRto && Number(payment.deadline_expired) === 1;
+
         const typeCell = createCell(type);
 
         if (isRto && payment.rto_payment_deadline) {
@@ -160,10 +448,14 @@ async function loadPayments(recover = false) {
             if (deadlineExpired) {
 
                 const expired = document.createElement("span");
+
                 expired.className = "badge badge-danger";
                 expired.textContent = "Deadline Expired";
 
-                typeCell.append(document.createElement("br"), expired);
+                typeCell.append(
+                    document.createElement("br"),
+                    expired
+                );
             }
         }
 
@@ -185,6 +477,7 @@ async function loadPayments(recover = false) {
         const payButton = document.createElement("button");
 
         payButton.type = "button";
+
         payButton.className = deadlineExpired
             ? "btn btn-outline btn-small"
             : "btn btn-primary btn-small";
@@ -206,12 +499,17 @@ async function loadPayments(recover = false) {
 
             try {
 
-                // After the RTO deadline, only existing payments can be verified (WP4)
+                // After the RTO deadline, only existing payments
+                // can be verified (WP4)
+
                 if (deadlineExpired) {
 
                     if (!payment.pending_payment_id) {
 
-                        showMessage("The RTO payment deadline has expired.");
+                        showMessage(
+                            "The RTO payment deadline has expired."
+                        );
+
                         await loadPayments();
                         return;
                     }
@@ -223,7 +521,10 @@ async function loadPayments(recover = false) {
                     handlePaymentResult(result);
 
                     if (result.status === "failed") {
-                        showMessage("The RTO payment deadline has expired. A new payment cannot be initiated.");
+
+                        showMessage(
+                            "The RTO payment deadline has expired. A new payment cannot be initiated."
+                        );
                     }
 
                     await loadPayments();
@@ -256,7 +557,6 @@ async function loadPayments(recover = false) {
 
         actions.append(payButton);
 
-       
         /* ---------- Cancel Order button ---------- */
 
         if (payment.purpose === "order") {
@@ -286,36 +586,38 @@ async function loadPayments(recover = false) {
 
                 try {
 
-                  
-if (payment.pending_payment_id) {
+                    if (payment.pending_payment_id) {
 
-    const result = await CMSPayments.verifyPayment(
-        Number(payment.pending_payment_id)
-    );
+                        const result = await CMSPayments.verifyPayment(
+                            Number(payment.pending_payment_id)
+                        );
 
-    if (result.status === "succeeded") {
+                        if (result.status === "succeeded") {
 
-        handlePaymentResult(result);
-        await loadPayments();
-        return;
-    }
+                            handlePaymentResult(result);
 
-    if (result.status === "pending") {
+                            await loadPayments();
 
-        showMessage(
-            "Please complete or cancel the active payment in the payment gateway first."
-        );
+                            return;
+                        }
 
-        return;
-    }
-}
+                        if (result.status === "pending") {
 
-await CMSPayments.cancelOrder(
-    Number(payment.order_id)
-);
+                            showMessage(
+                                "Please complete or cancel the active payment in the payment gateway first."
+                            );
 
+                            return;
+                        }
+                    }
 
-                    showMessage("Order cancelled successfully.");
+                    await CMSPayments.cancelOrder(
+                        Number(payment.order_id)
+                    );
+
+                    showMessage(
+                        "Order cancelled successfully."
+                    );
 
                     document.dispatchEvent(
                         new Event("cms:order-cancelled")
@@ -378,14 +680,18 @@ await CMSPayments.cancelOrder(
 
         showMessage(error.message);
     }
-/* ---------- Initialize payment panel ---------- */
 
-try {
+    /* ---------- Initialize payment panel ---------- */
 
-    await loadPayments(true);
+    try {
 
-} catch (error) {
+        await loadPayments(true);
 
-    showMessage(error.message);
-}
+    } catch (error) {
+
+        showMessage(error.message);
+
+        await loadPaymentHistory();
+    }
+
 });
