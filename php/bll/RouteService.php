@@ -75,6 +75,7 @@ class RouteService
                 'reweighed_at' => $stop['reweighed_at'],
                 'rto_extra_fee' => $stop['rto_extra_fee'] === null ? null : (float) $stop['rto_extra_fee'],
                 'rto_reason' => $stop['rto_reason'],
+                'rto_payment_deadline' => $stop['rto_payment_deadline'],
                 'volume_m3' => (float) $stop['volume_m3'],
                 'notes' => $stop['notes'],
                 'products' => $stop['products'] === null ? [] : explode('||', $stop['products']),
@@ -457,10 +458,10 @@ class RouteService
 
         foreach ($orders as $order) {
 
-            // Delivered and returned orders no longer contribute to the remaining load (WP4)
+            // Delivered, returned, cancelled and expired orders no longer contribute to the remaining load (WP4)
             $status = $order['order_status'] ?? $order['status'] ?? null;
 
-            if (in_array($status, ['completed', 'returned', 'cancelled'], true)) {
+            if (in_array($status, ['completed', 'returned', 'cancelled', 'rto_expired'], true)) {
                 continue;
             }
 
