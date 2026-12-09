@@ -329,3 +329,5 @@ WHERE p.order_id = o.order_id
 
         return $stmt->rowCount() === 1;
     }
+    
+}
