@@ -25,8 +25,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     /* ---------- Retrieve outstanding payments ---------- */
 
-    async function loadPayments() {
-
+async function loadPayments(recover = false) {
         const response = await fetch("api/payments.php", {
             method: "POST",
             credentials: "same-origin",
@@ -52,6 +51,52 @@ document.addEventListener("DOMContentLoaded", async () => {
         tableBody.replaceChildren();
 
         const payments = result.data;
+        
+        if (recover) {
+
+            let changed = false;
+            let verificationFailed = false;
+
+            for (const payment of payments) {
+
+                if (!payment.pending_payment_id) {
+                    continue;
+                }
+
+                try {
+
+                    const verified = await CMSPayments.verifyPayment(
+                        Number(payment.pending_payment_id)
+                    );
+
+                    if (verified.status !== "pending") {
+
+                        handlePaymentResult(verified);
+                        changed = true;
+                    }
+
+                } catch (error) {
+
+                    console.warn(
+                        "Unable to recover payment:",
+                        error
+                    );
+
+                    verificationFailed = true;
+                }
+            }
+
+            if (verificationFailed) {
+                showMessage(
+                    "Some payments could not be verified. Please try again later."
+                );
+            }
+
+            if (changed) {
+                return loadPayments(false);
+            }
+        }
+
 
         section.hidden =
             payments.length === 0 &&
@@ -269,16 +314,14 @@ await CMSPayments.cancelOrder(
 
         showMessage(error.message);
     }
+/* ---------- Initialize payment panel ---------- */
 
-    /* ---------- Initialize payment panel ---------- */
+try {
 
-    try {
+    await loadPayments(true);
 
-        await loadPayments();
+} catch (error) {
 
-    } catch (error) {
-
-        showMessage(error.message);
-    }
-
+    showMessage(error.message);
+}
 });

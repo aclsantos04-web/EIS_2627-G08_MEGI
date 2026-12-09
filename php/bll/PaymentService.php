@@ -531,5 +531,86 @@ class PaymentService
         );
     }
 
+    // Cancel an order only when no active
+    // or successful payment exists.
+
+    public function cancelOrder(
+        int $clientId,
+        int $orderId
+    ): array {
+
+        $this->db->beginTransaction();
+
+        try {
+
+            $order = $this->getOwnedOrder(
+                $clientId,
+                $orderId
+            );
+
+            if (
+                $order['status'] !== 'pending_payment' ||
+                $order['paid_at'] !== null
+            ) {
+
+                throw new DomainException(
+                    'Only unpaid orders can be cancelled.',
+                    409
+                );
+            }
+
+            $payments = $this->paymentDAO
+                ->getByOrderAndPurposeForUpdate(
+                    $orderId,
+                    'order'
+                );
+
+            foreach ($payments as $payment) {
+
+                if ($payment['status'] === 'succeeded') {
+
+                    throw new DomainException(
+                        'This order has already been paid.',
+                        409
+                    );
+                }
+
+                if ($payment['status'] === 'pending') {
+
+                    throw new DomainException(
+                        'A payment is still pending. Check its status before cancelling the order.',
+                        409
+                    );
+                }
+            }
+
+            if (!$this->paymentDAO->cancelUnpaidOrder(
+                $orderId,
+                $clientId
+            )) {
+
+                throw new DomainException(
+                    'Unable to cancel this order.',
+                    409
+                );
+            }
+
+            $this->db->commit();
+
+            return [
+                'order_id' => $orderId,
+                'order_status' => 'cancelled'
+            ];
+
+        } catch (Throwable $e) {
+
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+
+            throw $e;
+        }
+    }
+
 }
 
