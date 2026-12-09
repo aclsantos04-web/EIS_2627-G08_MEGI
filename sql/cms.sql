@@ -19,7 +19,7 @@ SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 DROP TABLE IF EXISTS proof_of_delivery, dispatch_proposal, route_stop, route,
                      payment, order_line, orders, product, category,
-                     tariff, delivery_type, alert, vehicle_document, vehicle_decision, vehicle,
+                     rto_settings, tariff, delivery_type, alert, vehicle_document, vehicle_decision, vehicle,
                      vehicle_type, account_decision, `user`;
 SET FOREIGN_KEY_CHECKS = 1;
 
@@ -160,6 +160,17 @@ CREATE TABLE tariff (
   CONSTRAINT fk_tariff_admin FOREIGN KEY (created_by) REFERENCES `user`(user_id)
 ) ENGINE=InnoDB;
 
+-- WP4: RTO payment deadline configured by the administrator.
+CREATE TABLE rto_settings (
+  settings_id       TINYINT UNSIGNED PRIMARY KEY DEFAULT 1 CHECK (settings_id = 1),
+  payment_days      SMALLINT UNSIGNED NOT NULL DEFAULT 7 CHECK (payment_days > 0),
+  updated_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  updated_by        INT UNSIGNED,
+  CONSTRAINT fk_rto_settings_admin FOREIGN KEY (updated_by) REFERENCES `user`(user_id)
+) ENGINE=InnoDB;
+
+INSERT INTO rto_settings (settings_id, payment_days) VALUES (1, 7);
+
 -- =====================================================================
 -- 4. PRODUCTS AND ORDERS
 -- =====================================================================
@@ -203,8 +214,8 @@ CREATE TABLE orders (
   price               DECIMAL(10,2) NOT NULL,
   notes               VARCHAR(500),
   status              ENUM('pending_payment','paid','initiated','in_progress',
-                           'rto_hold','completed','returned','cancelled')
-                      NOT NULL DEFAULT 'pending_payment',
+                            'rto_hold','completed','returned','cancelled','rto_expired')
+                       NOT NULL DEFAULT 'pending_payment',
   attempt             TINYINT UNSIGNED NOT NULL DEFAULT 1,
   -- WP4 re-weighing (NULL until the courier weighs the parcel)
   real_weight_kg      DECIMAL(10,3),
@@ -212,6 +223,8 @@ CREATE TABLE orders (
   reweighed_at        DATETIME,
   rto_extra_fee       DECIMAL(10,2),                  -- difference + distance adjustment
   rto_reason          VARCHAR(255),
+  rto_payment_deadline DATETIME,                      -- WP4: payment deadline set at re-weighing
+  rto_expired_at      DATETIME,                       -- WP4: when the unpaid RTO expired
   created_at          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   paid_at             DATETIME,
   completed_at        DATETIME,
@@ -220,6 +233,7 @@ CREATE TABLE orders (
   CONSTRAINT fk_order_tariff    FOREIGN KEY (tariff_id)    REFERENCES tariff(tariff_id),
   CONSTRAINT fk_order_reweigher FOREIGN KEY (reweighed_by) REFERENCES `user`(user_id),
   INDEX idx_order_status (status)
+  INDEX idx_order_rto_deadline (status, rto_payment_deadline)
 ) ENGINE=InnoDB;
 
 -- Products in an order (ER: OrderLine, associative class Order <-> Product).
