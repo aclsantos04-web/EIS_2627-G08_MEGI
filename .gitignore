@@ -13,7 +13,3 @@ php/dal/config.local.php
 
 # Uploaded profile photos
 php/bll/profile_photos/
-# Local payment gateway credentials
-php/bll/payment.config.local.php
-# Local payment gateway credentials
-php/bll/payment.config.local.php
