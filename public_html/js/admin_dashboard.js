@@ -34,8 +34,10 @@ function getActiveOrders(orders) {
 
 function getCompletionRate(orders) {
     const completed = Number(orders.completed) || 0;
-    const cancelled = (Number(orders.cancelled) || 0) + (Number(orders.returned) || 0);
-    const finished = completed + cancelled;
+    const unsuccessful = (Number(orders.cancelled) || 0) +
+        (Number(orders.returned) || 0) +
+        (Number(orders.rtoExpired) || 0);
+    const finished = completed + unsuccessful;
     if (finished === 0) {
         return 0;
     }
@@ -78,6 +80,7 @@ function renderKpis(data) {
         (Number(orders.initiated) || 0) +
         (Number(orders.inProgress) || 0) +
         (Number(orders.rtoHold) || 0) +
+        (Number(orders.rtoExpired) || 0) +
         (Number(orders.completed) || 0) +
         (Number(orders.returned) || 0) +
         (Number(orders.cancelled) || 0);
@@ -120,11 +123,12 @@ function renderKpis(data) {
     const finishedCount =
         (Number(orders.completed) || 0) +
         (Number(orders.cancelled) || 0) +
-        (Number(orders.returned) || 0);
+        (Number(orders.returned) || 0) +
+        (Number(orders.rtoExpired) || 0);
     setText(
         "kpiCompletionNote",
         finishedCount > 0
-            ? toPercent(1 - completionRate) + " cancelled or returned"
+            ? toPercent(1 - completionRate) + " cancelled, returned or expired"
             : "no finished orders yet"
     );
 
@@ -142,7 +146,9 @@ function renderKpis(data) {
     setText(
         "kpiRtoRateNote",
         (analytics.rtoOrders || 0) + " of " + (analytics.eligibleOrders || 0) +
-        " orders (" + (analytics.rtoHoldCount || 0) + " hold, " + (analytics.returnedCount || 0) + " returned)"
+        " orders (" + (analytics.rtoHoldCount || 0) + " hold, " +
+        (analytics.rtoExpiredCount || 0) + " expired, " +
+        (analytics.returnedCount || 0) + " returned)"
     );
 
     // Row 4: Fleet, RTO Fees, Expiring Documents, Load Utilization
@@ -177,6 +183,7 @@ const COLORS = {
     initiated: "#4A7FD4",
     inProgress: "#F5D547",
     rtoHold: "#F59E0B",
+    rtoExpired: "#9333EA",
     completed: "#86B97D",
     returned: "#B91C1C",
     cancelled: "#F0646A",
@@ -191,6 +198,7 @@ function drawStatusChart(orders) {
         { label: "Initiated",   value: Number(orders.initiated) || 0,  color: COLORS.initiated },
         { label: "In Progress", value: Number(orders.inProgress) || 0, color: COLORS.inProgress },
         { label: "RTO Hold",    value: Number(orders.rtoHold) || 0,    color: COLORS.rtoHold },
+        { label: "RTO Expired", value: Number(orders.rtoExpired) || 0, color: COLORS.rtoExpired },
         { label: "Completed",   value: Number(orders.completed) || 0,  color: COLORS.completed },
         { label: "Returned",    value: Number(orders.returned) || 0,   color: COLORS.returned },
         { label: "Cancelled",   value: Number(orders.cancelled) || 0,  color: COLORS.cancelled }

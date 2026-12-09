@@ -74,6 +74,7 @@ class AdminDashboardDAO
                 SUM(CASE WHEN status = 'initiated'       THEN 1 ELSE 0 END) AS initiated,
                 SUM(CASE WHEN status = 'in_progress'     THEN 1 ELSE 0 END) AS in_progress,
                 SUM(CASE WHEN status = 'rto_hold'        THEN 1 ELSE 0 END) AS rto_hold,
+                SUM(CASE WHEN status = 'rto_expired'     THEN 1 ELSE 0 END) AS rto_expired,
                 SUM(CASE WHEN status = 'completed'       THEN 1 ELSE 0 END) AS completed,
                 SUM(CASE WHEN status = 'returned'        THEN 1 ELSE 0 END) AS returned,
                 SUM(CASE WHEN status = 'cancelled'       THEN 1 ELSE 0 END) AS cancelled
@@ -88,6 +89,7 @@ class AdminDashboardDAO
             'initiated'      => (int) ($row['initiated'] ?? 0),
             'inProgress'     => (int) ($row['in_progress'] ?? 0),
             'rtoHold'        => (int) ($row['rto_hold'] ?? 0),
+            'rtoExpired'     => (int) ($row['rto_expired'] ?? 0),
             'completed'      => (int) ($row['completed'] ?? 0),
             'returned'       => (int) ($row['returned'] ?? 0),
             'cancelled'      => (int) ($row['cancelled'] ?? 0)
@@ -125,6 +127,7 @@ class AdminDashboardDAO
                 COUNT(*) AS eligible_orders,
                 SUM(CASE WHEN status IN ('rto_hold', 'returned') OR rto_extra_fee IS NOT NULL THEN 1 ELSE 0 END) AS rto_orders,
                 SUM(CASE WHEN status = 'rto_hold' THEN 1 ELSE 0 END) AS rto_hold_count,
+                SUM(CASE WHEN status = 'rto_expired' THEN 1 ELSE 0 END) AS rto_expired_count,
                 SUM(CASE WHEN status = 'returned' THEN 1 ELSE 0 END) AS returned_count
             FROM orders
             WHERE status <> 'pending_payment'
@@ -144,6 +147,7 @@ class AdminDashboardDAO
             'eligibleOrders' => $eligibleOrders,
             'rtoOrders'      => $rtoOrders,
             'rtoHoldCount'   => (int) ($rtoRow['rto_hold_count'] ?? 0),
+            'rtoExpiredCount' => (int) ($rtoRow['rto_expired_count'] ?? 0),
             'returnedCount'  => (int) ($rtoRow['returned_count'] ?? 0),
             'rtoRate'        => $rtoRate
         ];
@@ -326,7 +330,7 @@ class AdminDashboardDAO
                     ON rs.route_id = r.route_id
                 LEFT JOIN orders o
                     ON o.order_id = rs.order_id
-                   AND o.status <> 'cancelled'
+                   AND o.status NOT IN ('cancelled', 'rto_expired')
                 WHERE r.vehicle_id IS NOT NULL
                   AND r.status IN ('initiated', 'in_progress', 'completed')
                   AND v.max_weight_kg > 0

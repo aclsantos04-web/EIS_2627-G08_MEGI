@@ -41,6 +41,7 @@ class AdminDashboardService
                 'eligibleOrders' => $analytics['eligibleOrders'],
                 'rtoOrders'      => $analytics['rtoOrders'],
                 'rtoHoldCount'   => $analytics['rtoHoldCount'],
+                'rtoExpiredCount' => $analytics['rtoExpiredCount'],
                 'returnedCount'  => $analytics['returnedCount'],
                 'rtoRate'        => round($analytics['rtoRate'], 4)
             ],
