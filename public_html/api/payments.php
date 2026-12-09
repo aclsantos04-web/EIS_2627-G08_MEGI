@@ -45,6 +45,32 @@ try {
 
             break;
 
+        case 'cancel_order':
+
+            $orderId = filter_var(
+                $body['order_id'] ?? null,
+                FILTER_VALIDATE_INT
+            );
+
+            if ($orderId === false || $orderId <= 0) {
+
+                JsonResponse::error(
+                    'Invalid order ID.',
+                    422
+                );
+            }
+
+            JsonResponse::success(
+                $service->cancelOrder(
+                    $clientId,
+                    $orderId
+                )
+            );
+
+            break;
+
+
+
 
         case 'start':
 

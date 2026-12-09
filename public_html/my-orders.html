@@ -84,7 +84,62 @@
         .order-history-table td:last-child {
             text-align: center;
         }
+        
+        
+/* Pending payments - compact table */
+
+#pendingPaymentsSection {
+    width: 100%;
+    max-width: 880px;
+    margin-bottom: 24px;
+}
+
+#pendingPaymentsSection h2 {
+    margin-bottom: 14px;
+    font-size: 20px;
+}
+
+#paymentMessage:empty {
+    display: none;
+}
+
+#pendingPaymentsSection .orders-table {
+    width: 100%;
+    min-width: 580px;
+    table-layout: auto;
+}
+
+#pendingPaymentsSection th,
+#pendingPaymentsSection td {
+    padding: 12px 16px;
+    vertical-align: middle;
+}
+
+#pendingPaymentsSection th:last-child,
+#pendingPaymentsSection td:last-child {
+    width: 1%;
+    white-space: nowrap;
+}
+
+.pending-payment-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.pending-payment-actions .cancel-order-button {
+    background-color: #ffffff;
+    border: 1px solid #e1b8b8;
+    color: #a33b3b;
+}
+
+.pending-payment-actions .cancel-order-button:hover {
+    background-color: #fff0f0;
+}
+
     </style>
+    
+    
 
     <!-- Who is logged in: accounts.js (users) + session.js (the logged-in user).
          Loaded first, so every script on this page can use them. -->
