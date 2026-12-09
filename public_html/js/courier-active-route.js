@@ -465,27 +465,34 @@ async function moveStop(index, direction) {
     }
 }
 
-
 /* ---------------------------------------------------------
    6. RTO PAYMENT STATUS (WP4)
    --------------------------------------------------------- */
 
-// Shows the reason for the hold and checks the additional payment
+// Shows the reason for the hold, payment deadline and resolution options
 function renderRtoPayment(stop, box) {
     const reason = el("p", "order-meta");
     const fee = el("div");
+    const deadline = el("div", "order-meta");
     const paymentStatus = el("span", "badge badge-warning");
     paymentStatus.setAttribute("role", "status");
     const message = el("p", "text-muted", "Do not deliver this order while it is on hold.");
+
     const checkButton = el("button", "btn btn-outline btn-small", "Check Payment Status");
     checkButton.type = "button";
+
+    const resumeButton = el("button", "btn btn-success btn-small", "Resume Delivery");
+    resumeButton.type = "button";
+    resumeButton.hidden = true;
+
     const paymentError = el("span", "error-message");
 
-    box.append(reason, fee, paymentStatus, message, checkButton, paymentError);
+    box.append(reason, fee, deadline, paymentStatus, message, checkButton, resumeButton, paymentError);
 
     // Read the latest RTO information from the server
     async function checkPayment() {
         checkButton.disabled = true;
+        resumeButton.hidden = true;
         paymentError.textContent = "";
         paymentStatus.className = "badge badge-warning";
         paymentStatus.textContent = "Checking payment...";
@@ -497,16 +504,43 @@ function renderRtoPayment(stop, box) {
 
             reason.textContent = result.rto_reason ||
                 ("Declared " + result.declared_weight_kg + " kg, weighed " + result.real_weight_kg + " kg.");
+
             fee.textContent = "Additional fee: €" + Number(result.rto_extra_fee).toFixed(2);
+
+            // Display the payment deadline assigned to this order
+            if (result.rto_payment_deadline) {
+                const date = new Date(result.rto_payment_deadline.replace(" ", "T"));
+
+                deadline.textContent = "Payment deadline: " + date.toLocaleString("en-GB", {
+                    dateStyle: "medium",
+                    timeStyle: "short"
+                });
+            } else {
+                deadline.textContent = "";
+            }
 
             if (Number(result.rto_extra_fee) === 0) {
                 paymentStatus.className = "badge badge-info";
                 paymentStatus.textContent = "No additional payment required";
-                message.textContent = "Awaiting RTO resolution. Do not deliver this order.";
+                message.textContent = "The delivery can be resumed.";
+                resumeButton.hidden = false;
+
             } else if (result.payment_confirmed) {
                 paymentStatus.className = "badge badge-success";
                 paymentStatus.textContent = "Payment confirmed";
-                message.textContent = "Additional fee paid. Awaiting RTO resolution.";
+                message.textContent = "Additional fee paid. The delivery can be resumed.";
+                resumeButton.hidden = false;
+
+            } else if (result.payment_pending) {
+                paymentStatus.className = "badge badge-warning";
+                paymentStatus.textContent = "Payment pending";
+                message.textContent = "Waiting for payment confirmation.";
+
+            } else if (result.deadline_expired) {
+                paymentStatus.className = "badge badge-danger";
+                paymentStatus.textContent = "Payment deadline expired";
+                message.textContent = "This order is awaiting automatic expiration.";
+
             } else {
                 paymentStatus.className = "badge badge-warning";
                 paymentStatus.textContent = "Awaiting payment";
@@ -514,6 +548,24 @@ function renderRtoPayment(stop, box) {
             }
 
         } catch (error) {
+
+            // The order may have expired since the route was loaded
+            if (error.status === 404 || error.status === 409) {
+                try {
+                    const currentRoute = await fetchActiveRoute();
+
+                    if (currentRoute === null || !currentRoute.stops.some(function (currentStop) {
+                        return currentStop.order_id === stop.order_id &&
+                            currentStop.order_status === "rto_hold";
+                    })) {
+                        await reloadRoute();
+                        return;
+                    }
+                } catch (reloadError) {
+                    paymentError.textContent = reloadError.message;
+                }
+            }
+
             paymentStatus.className = "badge badge-danger";
             paymentStatus.textContent = "Payment status unavailable";
             paymentError.textContent = error.message;
@@ -523,10 +575,46 @@ function renderRtoPayment(stop, box) {
         }
     }
 
+    // Resume the delivery after payment confirmation
+    resumeButton.addEventListener("click", async function () {
+        if (busy) {
+            return;
+        }
+
+        busy = true;
+        resumeButton.disabled = true;
+        checkButton.disabled = true;
+        paymentError.textContent = "";
+
+        try {
+            await fleetRequest("api/rto.php", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    order_id: stop.order_id,
+                    decision: "resume"
+                })
+            });
+
+            await reloadRoute();
+
+        } catch (error) {
+            paymentError.textContent = error.message;
+
+        } finally {
+            busy = false;
+            resumeButton.disabled = false;
+            checkButton.disabled = false;
+
+            if (route !== null) {
+                showStatus();
+            }
+        }
+    });
+
     checkButton.addEventListener("click", checkPayment);
     checkPayment();
 }
-
 
 /* ---------------------------------------------------------
    7. BUTTONS
