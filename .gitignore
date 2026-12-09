@@ -16,4 +16,4 @@ php/bll/profile_photos/
 # Local payment gateway credentials
 php/bll/payment.config.local.php
 # Local payment gateway credentials
-php/bll/payment.config.local.php
+php/bll/payment.config.local.phpnbproject/private/

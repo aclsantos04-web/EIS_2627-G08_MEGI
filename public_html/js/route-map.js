@@ -164,6 +164,13 @@ function drawRouteMap(mapId, points) {
 
     fetchRouteInfo(points)
         .then(function (route) {
+            // Only one point left (e.g. the last drop-off): nothing to draw
+            if (!route.geometry) {
+                map.setView(points[0].coords, 14);
+                showRouteSummary(formatKm(0), formatMinutes(0));
+                return;
+            }
+
             const line = L.geoJSON(route.geometry, {
                 style: { color: ROUTE_COLOURS.line, weight: 5, opacity: 0.85 }
             }).addTo(map);
