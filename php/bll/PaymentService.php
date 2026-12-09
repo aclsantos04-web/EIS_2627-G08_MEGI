@@ -118,6 +118,21 @@ class PaymentService
                 }
             }
 
+            // Prevent new RTO payments after the payment deadline (WP4)
+
+            if (
+                $purpose === 'rto_adjustment' &&
+                $this->paymentDAO->hasRtoDeadlineExpired($orderId)
+            ) {
+
+                $this->db->commit();
+
+                throw new DomainException(
+                    'The RTO payment deadline has expired.',
+                    409
+                );
+            }
+
             // Create a local payment record if required
 
             if ($pendingPayment !== null) {
@@ -444,7 +459,15 @@ class PaymentService
         
         $checkoutUrl = null;
 
-        if ($payment['status'] === 'pending') {
+        // Do not reopen an RTO checkout after its payment deadline (WP4)
+
+        $rtoDeadlineExpired =
+            $payment['purpose'] === 'rto_adjustment' &&
+            $this->paymentDAO->hasRtoDeadlineExpired(
+                (int) $order['order_id']
+            );
+
+        if ($payment['status'] === 'pending' && !$rtoDeadlineExpired) {
 
             $url = $remote['_links']['checkout']['href']
                 ?? $payment['checkout_url']

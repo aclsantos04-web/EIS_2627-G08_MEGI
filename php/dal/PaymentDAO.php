@@ -198,6 +198,21 @@ class PaymentDAO
         return $stmt->rowCount() === 1;
     }
 
+    // Check whether the RTO payment deadline has expired (WP4)
+
+    public function hasRtoDeadlineExpired(int $orderId): bool
+    {
+        $sql = "SELECT COUNT(*)
+                FROM orders
+                WHERE order_id = ?
+                  AND rto_payment_deadline <= CURRENT_TIMESTAMP";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$orderId]);
+
+        return (int) $stmt->fetchColumn() > 0;
+    }    
+    
     // Retrieve orders awaiting payment for this client
 
     public function getPendingPayments(int $clientId): array
@@ -207,6 +222,12 @@ class PaymentDAO
                     o.origin_address,
                     o.dest_address,
                     o.status,
+                    o.rto_payment_deadline,
+                    CASE
+                        WHEN o.rto_payment_deadline <= CURRENT_TIMESTAMP
+                        THEN 1
+                        ELSE 0
+                    END AS deadline_expired,
                     CASE
                         WHEN o.status = 'rto_hold'
                         THEN 'rto_adjustment'
@@ -235,6 +256,17 @@ class PaymentDAO
                       OR (
                           o.status = 'rto_hold'
                           AND o.rto_extra_fee > 0
+                          AND (
+                              o.rto_payment_deadline IS NULL
+                              OR o.rto_payment_deadline > CURRENT_TIMESTAMP
+                              OR EXISTS (
+                                  SELECT 1
+                                  FROM payment pending
+                                  WHERE pending.order_id = o.order_id
+                                    AND pending.purpose = 'rto_adjustment'
+                                    AND pending.status = 'pending'
+                              )
+                          )
                       )
                   )
                   AND NOT EXISTS (
