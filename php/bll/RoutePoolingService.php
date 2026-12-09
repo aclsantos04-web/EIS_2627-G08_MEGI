@@ -2,7 +2,8 @@
 
 /*
  * RoutePoolingService (WP2 — Route Pooling & Merging)
- * A courier combines several paid orders into one route (1 route : N orders).
+ * A courier combines several orders that dispatch offered them (WP3)
+ * into one route (1 route : N orders).
  * The server checks that the total weight (kg) and volume (m³) of the
  * chosen orders fit the chosen vehicle before the route is created.
  */
@@ -32,22 +33,8 @@ class RoutePoolingService
     // the orders that can be pooled, and the courier's vehicles
     public function getBuilderData(array $courier): array
     {
-        $orders = array_map(function (array $order): array {
-            return [
-                'order_id' => (int) $order['order_id'],
-                'client_name' => $order['client_name'],
-                'delivery_type' => $order['delivery_type'],
-                'origin_address' => $order['origin_address'],
-                'origin' => [(float) $order['origin_lat'], (float) $order['origin_long']],
-                'dest_address' => $order['dest_address'],
-                'destination' => [(float) $order['dest_lat'], (float) $order['dest_long']],
-                'distance_km' => (float) $order['distance_km'],
-                'weight_kg' => (float) $order['weight_kg'],
-                'volume_m3' => (float) $order['volume_m3'],
-                'price' => (float) $order['price'],
-                'notes' => $order['notes']
-            ];
-        }, $this->routeDAO->getAvailableOrders());
+        // Only the orders dispatch offered to this courier (WP3)
+        $orders = $this->routeService->getAvailableOrders($courier);
 
         // A vehicle can be chosen if it is approved with valid documents;
         // whether it is big enough depends on the orders picked
@@ -67,6 +54,7 @@ class RoutePoolingService
 
         return [
             'has_active_route' => $this->routeDAO->courierHasActiveRoute((int) $courier['user_id']),
+            'dispatch_required' => RouteService::REQUIRE_DISPATCH_PROPOSAL,
             'max_orders' => self::MAX_ORDERS,
             'orders' => $orders,
             'vehicles' => $vehicles

@@ -13,6 +13,21 @@
 
     <!-- Estilos específicos desta página -->
     <style>
+        /* Progress, capacity, next stop and stop reordering (WP2) */
+        .route-progress, .capacity-row { margin: 10px 0; }
+        .capacity-label { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 4px; }
+        .capacity-bar { height: 10px; border-radius: 6px; background: #E6EBF2; overflow: hidden; }
+        .capacity-fill { height: 100%; width: 0; background: #2E9E57; transition: width .3s; }
+        .capacity-fill.over { background: #D64545; }
+        .progress-fill { background: #1B4B91; }
+        .next-stop { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+            margin: 12px 0; padding: 12px 14px; border-radius: 10px; background: #EEF3FA; }
+        .pool-savings { margin: 12px 0; padding: 12px 14px; border-radius: 10px; background: #EAF6EE; font-size: 14px; }
+        .pool-savings.savings-negative { background: #FDF1E6; }
+        .savings-row { display: flex; justify-content: space-between; gap: 10px; }
+        .stop-move { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: middle; }
+        .stop-move button { padding: 2px 8px; line-height: 1.2; }
+
         .route-layout {
             display: grid;
             grid-template-columns: minmax(500px, 1fr) 300px;
@@ -141,6 +156,37 @@
 
                     <p class="text-muted" id="routeLoad"></p>
 
+                    <!-- "2/5 deliveries completed" (courier-active-route.js) -->
+                    <div class="route-progress" id="routeProgress" hidden>
+                        <div class="capacity-label"><span>Progress</span><span id="progressText"></span></div>
+                        <div class="capacity-bar"><div class="capacity-fill progress-fill" id="progressFill"></div></div>
+                    </div>
+
+                    <!-- Load of the route against the vehicle's limits -->
+                    <div id="routeCapacity" hidden>
+                        <div class="capacity-row">
+                            <div class="capacity-label"><span>Weight</span><span id="weightText"></span></div>
+                            <div class="capacity-bar"><div class="capacity-fill" id="weightFill"></div></div>
+                        </div>
+                        <div class="capacity-row">
+                            <div class="capacity-label"><span>Volume</span><span id="volumeText"></span></div>
+                            <div class="capacity-bar"><div class="capacity-fill" id="volumeFill"></div></div>
+                        </div>
+                    </div>
+
+                    <!-- Where to go next, with a Google Maps link -->
+                    <div class="next-stop" id="nextStop" hidden>
+                        <div>
+                            <small class="text-muted">Next stop</small><br>
+                            <strong id="nextStopText"></strong>
+                        </div>
+                        <a id="navigateNext" class="btn btn-outline btn-small" target="_blank" rel="noopener">
+                            Open in Google Maps
+                        </a>
+                    </div>
+
+                    <p class="text-muted" id="reorderHint" hidden>Use the arrows to change the delivery order before you start.</p>
+
                     <!-- One line per order on this route (filled by courier-active-route.js) -->
                     <ol class="route-stops" id="routeStops"></ol>
 
@@ -156,6 +202,9 @@
                             <span id="routeDuration">Calculating...</span>
                         </div>
                     </div>
+
+                    <!-- Pooled route vs. the same orders one at a time (route-map.js) -->
+                    <div class="pool-savings" id="poolSavings" hidden></div>
 
                     <!-- Escolha do veículo -->
                     <div class="form-group">

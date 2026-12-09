@@ -6,6 +6,9 @@
    Cancel      -> the orders go back to Available Orders
    A route can carry one order, or several (pooled route, WP2).
    Re-weighing -> record actual weight and check for RTO (WP4).
+   Also: progress (X/Y delivered), load vs. vehicle capacity, pickups
+   vs. drop-offs, reordering stops before starting, distance saved by
+   pooling, and the next stop in Google Maps.
    ========================================================= */
 
 const STATUS_TEXT = {
@@ -22,6 +25,7 @@ const cancelButton = document.getElementById("cancelOrder");
 
 let route = null;
 let busy = false;
+let map = null;             // Leaflet map, redrawn after the stops change
 
 
 /* ---------------------------------------------------------
@@ -89,9 +93,100 @@ function showRoute() {
     renderStops(stops);
     renderVehicles();
     showStatus();
+    showProgress();
+    showCapacity();
+    showPoolingSavings("poolSavings", stops);         // route-map.js
+    redrawMap();
+}
 
-    // Map through every stop not yet delivered (route-map.js)
-    drawRouteMap("map", routePointsFromStops(stops));
+// Map through every stop still to do, and the next stop (route-map.js)
+function redrawMap() {
+    if (map !== null) {
+        map.remove();
+    }
+    const points = routePointsFromStops(route.stops);
+    map = drawRouteMap("map", points);
+    showNextStop(points);
+}
+
+// "2/5 deliveries completed"
+function showProgress() {
+    const box = document.getElementById("routeProgress");
+    const done = route.progress.done;
+    const total = route.progress.total;
+
+    box.hidden = false;
+    document.getElementById("progressText").textContent =
+        done + "/" + total + (total === 1 ? " delivery" : " deliveries") + " completed";
+    document.getElementById("progressFill").style.width = (total === 0 ? 0 : (done / total) * 100) + "%";
+}
+
+// Remaining load against the vehicle on the route (or the one selected)
+function showCapacity() {
+    const chosenId = route.vehicle !== null ? String(route.vehicle.vehicle_id) : vehicleSelect.value;
+    const vehicle = route.vehicles.find(function (v) { return String(v.vehicle_id) === chosenId; });
+    const box = document.getElementById("routeCapacity");
+
+    box.hidden = vehicle === undefined;
+    if (!vehicle) {
+        return;
+    }
+
+    fillCapacity("weightFill", "weightText", route.load.weight_kg, vehicle.max_weight_kg, "kg");
+    fillCapacity("volumeFill", "volumeText", route.load.volume_m3, vehicle.max_vol_m3, "m³");
+}
+
+function fillCapacity(fillId, textId, used, limit, unit) {
+    const percent = Math.round((used / limit) * 100);
+    document.getElementById(textId).textContent = used + " / " + limit + " " + unit + " · " + percent + "%";
+    const fill = document.getElementById(fillId);
+    fill.style.width = Math.min(100, percent) + "%";
+    fill.classList.toggle("over", used > limit);
+}
+
+// The first point still to visit, with a Google Maps link to it
+function showNextStop(points) {
+    const box = document.getElementById("nextStop");
+    box.hidden = points.length === 0;
+    if (points.length === 0) {
+        return;
+    }
+
+    const next = points[0];
+    document.getElementById("nextStopText").textContent =
+        (next.kind === "pickup" ? "Pick up · " : "Deliver · ") + next.label;
+    document.getElementById("navigateNext").href = googleMapsLink(next.coords);   // route-map.js
+}
+
+// Moves one stop up (-1) or down (+1) and saves the new order
+async function moveStop(index, direction) {
+    if (busy) {
+        return;
+    }
+
+    const ids = route.stops.map(function (stop) { return stop.order_id; });
+    const target = index + direction;
+    if (target < 0 || target >= ids.length) {
+        return;
+    }
+    [ids[index], ids[target]] = [ids[target], ids[index]];
+
+    busy = true;
+    routeError.textContent = "";
+    try {
+        await reorderRouteStops(route.route_id, ids);          // fleet-api.js
+        const chosenVehicle = vehicleSelect.value;
+        route = await fetchActiveRoute();
+        busy = false;
+        showRoute();                                          // new map, distance and time
+        vehicleSelect.value = chosenVehicle;                  // keep the courier's choice
+        showCapacity();
+        showStatus();
+    } catch (error) {
+        routeError.textContent = error.message;
+        busy = false;
+        showStatus();
+    }
 }
 
 // One line per order: where from, where to, load, client and state
@@ -99,11 +194,35 @@ function renderStops(stops) {
     const list = document.getElementById("routeStops");
     list.replaceChildren();
 
-    stops.forEach(function (stop) {
+    const canReorder = route.status === "initiated" && stops.length > 1;
+    document.getElementById("reorderHint").hidden = !canReorder;
+
+    stops.forEach(function (stop, index) {
         const item = document.createElement("li");
 
         const title = document.createElement("strong");
         title.textContent = "Order #" + stop.order_id + " · " + stop.delivery_type;
+
+        // Before starting, the stops can be put in another order
+        if (canReorder) {
+            const move = document.createElement("span");
+            move.className = "stop-move";
+            [["↑", -1, "Move up"], ["↓", 1, "Move down"]].forEach(function (entry) {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "btn btn-outline btn-small";
+                button.textContent = entry[0];
+                button.title = entry[2];
+                button.setAttribute("aria-label", entry[2] + ": order #" + stop.order_id);
+                button.disabled = (entry[1] === -1 && index === 0) ||
+                    (entry[1] === 1 && index === stops.length - 1);
+                button.addEventListener("click", function () {
+                    moveStop(index, entry[1]);
+                });
+                move.append(button);
+            });
+            title.append(move);
+        }
 
         const places = document.createElement("span");
         places.textContent = stop.origin_address + " → " + stop.dest_address;
@@ -119,6 +238,12 @@ function renderStops(stops) {
             done.className = "badge badge-success";
             done.textContent = "Delivered";
             item.append(" ", done);
+        } else if (["initiated", "in_progress"].includes(stop.order_status)) {
+            // Pickup done (parcel weighed) or still to collect
+            const stage = document.createElement("span");
+            stage.className = stop.picked_up ? "badge badge-info" : "badge badge-warning";
+            stage.textContent = stop.picked_up ? "Picked up · to deliver" : "To pick up";
+            item.append(" ", stage);
         } else if (stop.order_status === "returned") {
             const returned = document.createElement("span");
             returned.className = "badge badge-warning";
@@ -415,6 +540,14 @@ function renderRtoPayment(stop, box) {
 }
 
 
+// The capacity bars follow the vehicle the courier picks
+vehicleSelect.addEventListener("change", function () {
+    routeError.textContent = "";
+    showCapacity();
+    showStatus();
+});
+
+
 /* ---------------------------------------------------------
    5. BUTTONS
    --------------------------------------------------------- */
@@ -439,6 +572,7 @@ startButton.addEventListener("click", async function () {
         renderStops(route.stops);
         renderVehicles();
         vehicleSelect.disabled = true;
+        showCapacity();
     } catch (error) {
         routeError.textContent = error.message;           // e.g. vehicle too small
     } finally {

@@ -9,29 +9,12 @@
             <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/new-product.html</file>
             <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/js/new-product.js</file>
             <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/js/my-products.js</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/php/dal/CategoryDAO.php</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/api/categories.php</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/php/dal/DeliveryTypeDAO.php</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/api/delivery-types.php</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/js/client_order.js</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/client_new_order.html</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/php/dal/OrderDAO.php</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/php/bll/OrderService.php</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/api/orders.php</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/js/my-orders.js</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/js/client_orders.js</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/api/client_pod.php</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/php/dal/ReweighingDAO.php</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/php/bll/ReweighingService.php</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/api/reweighing.php</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/js/courier-active-route.js</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/php/dal/RtoDAO.php</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/php/bll/RtoService.php</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/api/rto.php</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/php/bll/PaymentService.php</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/api/rto_payment.php</file>
-            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/js/payment-panel.js</file>
             <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/my-orders.html</file>
+            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/php/dal/RouteDAO.php</file>
+            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/php/bll/ProofOfDeliveryService.php</file>
+            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/js/route-map.js</file>
+            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/js/camera_proof_of_delivery.js</file>
+            <file>file:/C:/Users/Sofia%20Monteiro/EIS_2627-G08_MEGI/public_html/js/courier-active-route.js</file>
         </group>
     </open-files>
 </project-private>

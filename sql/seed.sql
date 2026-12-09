@@ -27,6 +27,7 @@ DELETE FROM vehicle_decision;
 DELETE FROM vehicle;
 DELETE FROM vehicle_type;
 DELETE FROM account_decision;
+DELETE FROM rto_settings;
 DELETE FROM `user`;
 -- Restart the auto-increment counters at 1
 ALTER TABLE proof_of_delivery AUTO_INCREMENT = 1;
@@ -49,6 +50,7 @@ ALTER TABLE account_decision AUTO_INCREMENT = 1;
 ALTER TABLE `user` AUTO_INCREMENT = 1;
 
 -- ---------------- Reference data ----------------
+INSERT INTO rto_settings (settings_id, payment_days) VALUES (1, 7);
 INSERT INTO vehicle_type (type_id, type_name, max_weight_kg, max_vol_m3) VALUES
   (1, 'Bike', 15.000, 0.0800),
   (2, 'Moto', 30.000, 0.1500),
@@ -256,3 +258,9 @@ INSERT INTO dispatch_proposal (order_id, courier_id, distance_km, offered_at, ex
   (14, 4, 2.10, NOW() - INTERVAL 38 MINUTE, NOW() - INTERVAL 37 MINUTE, 'declined', NOW() - INTERVAL 37 MINUTE),
   (14, 5, 4.60, NOW() - INTERVAL 37 MINUTE, NOW() - INTERVAL 36 MINUTE, 'expired', NULL),
   (13, 6, 5.80, NOW(), NOW() + INTERVAL 60 SECOND, 'pending', NULL);
+
+-- WP4: Set payment deadlines for existing RTO sample orders.
+UPDATE orders
+SET rto_payment_deadline = DATE_ADD(reweighed_at, INTERVAL 7 DAY)
+WHERE rto_extra_fee IS NOT NULL
+  AND reweighed_at IS NOT NULL;

@@ -152,7 +152,7 @@ function fetchActiveRoute() {
     return fleetRequest("api/routes.php");
 }
 
-// Take one paid order (Available Orders). The vehicle is chosen when starting.
+// Accept an order dispatch offered (Available Orders). The vehicle is chosen when starting.
 function acceptOrderRoute(orderId) {
     return routeAction({ action: "accept", order_id: orderId });
 }
@@ -167,23 +167,27 @@ function cancelRoute(routeId) {
     return routeAction({ action: "cancel", route_id: routeId });
 }
 
-// One order delivered, with its Proof of Delivery.
-// podType = "signature" or "photo"; image = a PNG/JPG Blob or File.
-function deliverRouteOrder(routeId, orderId, podType, image) {
+// New stop order before the route starts (orderIds = every order, in order)
+function reorderRouteStops(routeId, orderIds) {
+    return routeAction({ action: "reorder", route_id: routeId, order_ids: orderIds });
+}
+
+// One order delivered, with its Proof of Delivery (api/pod.php — the only
+// place where deliveries are saved). podType = "signature" or "photo";
+// image = a PNG/JPG/WEBP Blob or File.
+function deliverRouteOrder(orderId, podType, image) {
     const formData = new FormData();
-    formData.append("action", "deliver");
-    formData.append("route_id", routeId);
     formData.append("order_id", orderId);
     formData.append("pod_type", podType);
-    formData.append("pod_file", image, podType + (image.type === "image/png" ? ".png" : ".jpg"));
+    formData.append("proof_file", image, podType + (image.type === "image/png" ? ".png" : ".jpg"));
 
-    return fleetRequest("api/routes.php", {
+    return fleetRequest("api/pod.php", {
         method: "POST",
         body: formData
     });
 }
 
-// WP2: orders that can be pooled + the courier's vehicles
+// WP2: orders offered to the courier (pooling candidates) + the courier's vehicles
 function fetchPoolData() {
     return fleetRequest("api/route_pool.php");
 }
