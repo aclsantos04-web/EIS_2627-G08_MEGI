@@ -21,6 +21,7 @@ const STATUS_LABELS = {
     initiated: "Initiated",
     in_progress: "In Progress",
     rto_hold: "RTO Hold",
+    rto_expired: "RTO Expired",
     completed: "Completed",
     returned: "Returned",
     cancelled: "Cancelled"
@@ -90,7 +91,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const originCoords = [Number(order.origin_lat), Number(order.origin_long)];
     const destinationCoords = [Number(order.dest_lat), Number(order.dest_long)];
     const createdDate = new Date(order.created_at.replace(' ', 'T')).toLocaleDateString('en-GB');
-    const status = STATUS_LABELS[order.status] || order.status;
+    let status = STATUS_LABELS[order.status] || order.status;
 
     document.title = 'CMS - Order #' + orderId;
     document.getElementById('orderTitle').textContent = 'Order #' + orderId + ' · ' + createdDate;
@@ -199,8 +200,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         cargoInfo.after(realWeightInfo);
     }
 
-    // Return to Origin reason and additional fee (WP4)
-    if (order.rto_reason || Number(order.rto_extra_fee) > 0) {
+    // Return to Origin reason, additional fee and payment deadline (WP4)
+    if (order.rto_reason || order.rto_extra_fee != null ||
+        ['rto_hold', 'rto_expired', 'returned'].includes(order.status)) {
+
         const rtoInfo = document.createElement('div');
         rtoInfo.className = 'info-group';
 
@@ -219,12 +222,30 @@ document.addEventListener('DOMContentLoaded', async () => {
         rtoInfo.append(title, reason, fee);
         productsList.parentElement.append(rtoInfo);
 
+        // Payment deadline assigned when the order entered RTO
+        const deadlineInfo = document.createElement('p');
+        deadlineInfo.className = 'info-value';
+        deadlineInfo.hidden = !order.rto_payment_deadline;
+
+        if (order.rto_payment_deadline) {
+            const deadline = new Date(order.rto_payment_deadline.replace(' ', 'T'));
+            deadlineInfo.textContent = 'Payment deadline: ' + deadline.toLocaleString('en-GB', {
+                dateStyle: 'medium',
+                timeStyle: 'short'
+            });
+        }
+
+        rtoInfo.append(deadlineInfo);
+
         // Status of the additional RTO payment
         const paymentInfo = document.createElement('p');
         paymentInfo.className = 'info-value';
         paymentInfo.textContent = 'Checking payment status...';
 
-        rtoInfo.append(paymentInfo);
+        const paymentMessage = document.createElement('p');
+        paymentMessage.className = 'text-muted';
+
+        rtoInfo.append(paymentInfo, paymentMessage);
 
         try {
             const response = await fetch('api/rto_payment.php?order_id=' + encodeURIComponent(orderId), {
@@ -239,31 +260,75 @@ document.addEventListener('DOMContentLoaded', async () => {
                 throw new Error(result.error || 'Could not load payment status.');
             }
 
+            // Use the latest order status returned by the server
+            if (result.data.order_status) {
+                order.status = result.data.order_status;
+                status = STATUS_LABELS[order.status] || order.status;
+            }
+
             const paymentStatus = result.data.payment_status;
+            const deadlineExpired = result.data.deadline_expired === true;
             const badge = document.createElement('span');
 
-            if (paymentStatus === 'succeeded') {
+            if (status === 'RTO Expired') {
+                badge.className = 'badge badge-danger';
+                badge.textContent = 'Payment Deadline Expired';
+                paymentMessage.textContent = 'The delivery will not continue. The original payment will not be refunded.';
+
+                const expiredAt = result.data.rto_expired_at || order.rto_expired_at;
+
+                if (expiredAt) {
+                    const expiredDate = new Date(expiredAt.replace(' ', 'T'));
+                    const expirationInfo = document.createElement('p');
+                    expirationInfo.className = 'info-value';
+                    expirationInfo.textContent = 'RTO expired on: ' + expiredDate.toLocaleString('en-GB', {
+                        dateStyle: 'medium',
+                        timeStyle: 'short'
+                    });
+                    rtoInfo.append(expirationInfo);
+                }
+
+            } else if (paymentStatus === 'succeeded') {
                 badge.className = 'badge badge-success';
                 badge.textContent = 'Payment Confirmed';
+                paymentMessage.textContent = status === 'RTO Hold'
+                    ? 'The additional fee has been paid. The courier can resume the delivery.'
+                    : 'The additional fee has been paid.';
+
             } else if (paymentStatus === 'not_required') {
                 badge.className = 'badge badge-info';
                 badge.textContent = 'No Additional Payment Required';
+
             } else if (paymentStatus === 'pending') {
                 badge.className = 'badge badge-warning';
                 badge.textContent = 'Payment Pending';
+                paymentMessage.textContent = 'Waiting for payment confirmation.';
+
+            } else if (deadlineExpired && status === 'RTO Hold') {
+                badge.className = 'badge badge-danger';
+                badge.textContent = 'Payment Deadline Expired';
+                paymentMessage.textContent = 'The payment deadline has ended. The order is awaiting automatic expiration.';
+
             } else {
                 badge.className = 'badge badge-danger';
                 badge.textContent = 'Awaiting Payment';
+                paymentMessage.textContent = 'Pay the additional fee before the deadline to continue the delivery.';
             }
 
             paymentInfo.replaceChildren(badge);
 
-            // The additional fee can be paid through My Orders (WP1)
-            if (status === 'RTO Hold' && ['pending', 'unpaid'].includes(paymentStatus)) {
+            // New payments are only available before the deadline (WP1/WP4)
+            // Existing pending payments can still be checked after the deadline
+            if (status === 'RTO Hold' &&
+                (paymentStatus === 'pending' ||
+                    (paymentStatus === 'unpaid' && !deadlineExpired))) {
+
                 const paymentLink = document.createElement('a');
                 paymentLink.href = 'my-orders.html';
                 paymentLink.className = 'btn btn-primary btn-small';
-                paymentLink.textContent = 'Go to Payments';
+                paymentLink.textContent = deadlineExpired
+                    ? 'Check Payment Status'
+                    : 'Go to Payments';
                 rtoInfo.append(paymentLink);
             }
 
@@ -271,8 +336,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             paymentInfo.textContent = 'Payment status unavailable.';
         }
     }
-
-    renderStatusSteps(status);
 
     details.hidden = false;
     trackerContainer.hidden = false;
@@ -288,14 +351,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (status === 'Cancelled') {
             note.textContent = 'This order was cancelled, so there is no proof of delivery.';
+        } else if (status === 'RTO Expired') {
+            note.textContent = 'The RTO payment deadline expired, so there is no proof of delivery.';
         } else if (status === 'Returned') {
             note.textContent = 'This order was returned to its origin.';
         } else if (status === 'Completed') {
-            note.textContent = 'No proof of delivery is available.';
-        } else {
-            note.textContent = 'The proof of delivery will be available once the order is delivered.';
-        }
-
         podAction.append(note);
     }
 
@@ -366,7 +426,7 @@ document.addEventListener('DOMContentLoaded', async () => {
    Draws the status steps:
    Pending Payment -> Paid -> Initiated -> In Progress -> Completed,
    or Cancelled (in red) for a cancelled order.
-   RTO Hold and Returned are shown separately (WP4).
+   RTO Hold, RTO Expired and Returned are shown separately (WP4).
    --------------------------------------------------------- */
 function renderStatusSteps(status) {
     const tracker = document.getElementById('statusTracker');
@@ -385,14 +445,34 @@ function renderStatusSteps(status) {
         line.style.width = '100%';
         line.style.backgroundColor = 'var(--danger)';
 
-    } else if (status === 'RTO Hold' || status === 'Returned') {
+    } else if (status === 'RTO Hold') {
         steps = [
             { label: 'Paid', state: 'completed', mark: '✓' },
-            { label: 'RTO Hold', state: status === 'Returned' ? 'completed' : 'cancelled', mark: status === 'Returned' ? '✓' : '!' },
-            { label: 'Returned', state: status === 'Returned' ? 'completed' : '', mark: status === 'Returned' ? '✓' : '3' }
+            { label: 'RTO Hold', state: 'cancelled', mark: '!' },
+            { label: 'Completed', state: '', mark: '3' }
         ];
 
-        line.style.width = status === 'Returned' ? '100%' : '50%';
+        line.style.width = '50%';
+        line.style.backgroundColor = 'var(--danger)';
+
+    } else if (status === 'RTO Expired') {
+        steps = [
+            { label: 'Paid', state: 'completed', mark: '✓' },
+            { label: 'RTO Hold', state: 'completed', mark: '✓' },
+            { label: 'RTO Expired', state: 'cancelled', mark: '✕' }
+        ];
+
+        line.style.width = '100%';
+        line.style.backgroundColor = 'var(--danger)';
+
+    } else if (status === 'Returned') {
+        steps = [
+            { label: 'Paid', state: 'completed', mark: '✓' },
+            { label: 'RTO Hold', state: 'completed', mark: '✓' },
+            { label: 'Returned', state: 'completed', mark: '✓' }
+        ];
+
+        line.style.width = '100%';
         line.style.backgroundColor = 'var(--danger)';
 
     } else {
