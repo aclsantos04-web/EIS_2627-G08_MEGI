@@ -15,6 +15,7 @@ const ORDER_STATUSES = {
     initiated: ["Initiated", "badge-warning"],
     in_progress: ["In Progress", "badge-info"],
     rto_hold: ["RTO Hold", "badge-danger"],
+    rto_expired: ["RTO Expired", "badge-danger"],
     completed: ["Completed", "badge-success"],
     returned: ["Returned", "badge-warning"],
     cancelled: ["Cancelled", "badge-danger"]
