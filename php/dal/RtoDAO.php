@@ -3,8 +3,9 @@
 /* RtoDAO
  * Responsável pelas operações SQL relacionadas com a resolução do RTO:
  * - atualizar o estado da encomenda após pagamento;
- * - registar o retorno à origem;
- * - verificar se todas as encomendas da rota foram entregues ou devolvidas à origem.
+ * - identificar encomendas cujo prazo de pagamento expirou;
+ * - registar a expiração do RTO;
+ * - verificar se todas as encomendas da rota foram resolvidas.
  */
 
 require_once __DIR__ . '/Database.php';
@@ -18,24 +19,78 @@ class RtoDAO
         $this->db = Database::getConnection();
     }
 
-    // Atualiza o estado de uma encomenda que se encontra em RTO Hold
+    // Retoma a entrega de uma encomenda que se encontra em RTO Hold
     public function resolveHold(int $orderId, string $newStatus): bool
     {
         $sql = "
             UPDATE orders
-            SET status = ?,
-                completed_at = IF(? = 'returned', CURRENT_TIMESTAMP, completed_at)
+            SET status = ?
             WHERE order_id = ?
               AND status = 'rto_hold'
         ";
 
         $stmt = $this->db->prepare($sql);
-        $stmt->execute([$newStatus, $newStatus, $orderId]);
+        $stmt->execute([$newStatus, $orderId]);
 
         return $stmt->rowCount() === 1;
     }
 
-    // Calcula o peso e volume das encomendas ainda não concluídas
+    // Identifica encomendas em RTO Hold cujo prazo já terminou
+    public function getExpiredCandidates(): array
+    {
+        $sql = "
+            SELECT o.order_id, r.courier_id
+            FROM orders o
+            INNER JOIN route_stop rs
+                ON rs.order_id = o.order_id
+                AND rs.attempt_no = o.attempt
+            INNER JOIN route r
+                ON r.route_id = rs.route_id
+            WHERE o.status = 'rto_hold'
+              AND o.rto_payment_deadline <= CURRENT_TIMESTAMP
+              AND r.status IN ('initiated', 'in_progress')
+              AND rs.delivered_at IS NULL
+            ORDER BY o.order_id
+        ";
+
+        return $this->db->query($sql)->fetchAll();
+    }
+
+    // Confirma se o prazo de pagamento da encomenda já terminou
+    public function hasDeadlineExpired(int $orderId): bool
+    {
+        $sql = "
+            SELECT COUNT(*)
+            FROM orders
+            WHERE order_id = ?
+              AND rto_payment_deadline <= CURRENT_TIMESTAMP
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$orderId]);
+
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    // Regista a expiração do RTO sem eliminar o histórico da encomenda
+    public function expireHold(int $orderId): bool
+    {
+        $sql = "
+            UPDATE orders
+            SET status = 'rto_expired',
+                rto_expired_at = CURRENT_TIMESTAMP
+            WHERE order_id = ?
+              AND status = 'rto_hold'
+              AND rto_payment_deadline <= CURRENT_TIMESTAMP
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$orderId]);
+
+        return $stmt->rowCount() === 1;
+    }
+
+    // Calcula o peso e volume das encomendas ainda não resolvidas
     public function getRemainingLoad(int $routeId): array
     {
         $sql = "
@@ -78,7 +133,7 @@ class RtoDAO
         return $vehicle ?: null;
     }
 
-    // Conta as encomendas da rota que ainda não foram entregues ou devolvidas
+    // Conta as encomendas da rota que ainda estão pendentes
     public function countRemainingOrders(int $routeId): int
     {
         $sql = "
@@ -88,6 +143,7 @@ class RtoDAO
                 ON o.order_id = rs.order_id
                 AND o.attempt = rs.attempt_no
             WHERE rs.route_id = ?
+              AND rs.delivered_at IS NULL
               AND o.status IN ('initiated', 'in_progress', 'rto_hold')
         ";
 
@@ -97,14 +153,20 @@ class RtoDAO
         return (int) $stmt->fetchColumn();
     }
 
-    // Termina a rota quando todas as encomendas estiverem resolvidas
+    // Termina a rota quando já não existem encomendas pendentes
     public function finishRoute(int $routeId): bool
     {
         $sql = "
             UPDATE route
             SET status = CASE
                     WHEN vehicle_id IS NULL THEN 'cancelled'
-                    ELSE 'completed'
+                    WHEN EXISTS (
+                        SELECT 1
+                        FROM route_stop rs
+                        WHERE rs.route_id = route.route_id
+                          AND rs.delivered_at IS NOT NULL
+                    ) THEN 'completed'
+                    ELSE 'cancelled'
                 END,
                 completed_at = CURRENT_TIMESTAMP
             WHERE route_id = ?
