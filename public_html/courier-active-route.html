@@ -13,91 +13,180 @@
 
     <!-- Estilos específicos desta página -->
     <style>
-        /* Progress, capacity, next stop and stop reordering (WP2) */
-        .route-progress, .capacity-row { margin: 10px 0; }
-        .capacity-label { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 4px; }
-        .capacity-bar { height: 10px; border-radius: 6px; background: #E6EBF2; overflow: hidden; }
-        .capacity-fill { height: 100%; width: 0; background: #2E9E57; transition: width .3s; }
-        .capacity-fill.over { background: #D64545; }
-        .progress-fill { background: #1B4B91; }
-        .next-stop { display: flex; justify-content: space-between; align-items: center; gap: 12px;
-            margin: 12px 0; padding: 12px 14px; border-radius: 10px; background: #EEF3FA; }
-        .pool-savings { margin: 12px 0; padding: 12px 14px; border-radius: 10px; background: #EAF6EE; font-size: 14px; }
-        .pool-savings.savings-negative { background: #FDF1E6; }
-        .savings-row { display: flex; justify-content: space-between; gap: 10px; }
-        .stop-move { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: middle; }
-        .stop-move button { padding: 2px 8px; line-height: 1.2; }
+        /* ---------- Header: route title, status and progress ---------- */
+        .route-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
 
+        .route-header h2 { margin: 0; }
+
+        .status-pill {
+            display: inline-block;
+            padding: 6px 14px;
+            border-radius: 999px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .status-pill.initiated   { background: var(--warning-bg); color: var(--warning); }
+        .status-pill.in_progress { background: var(--primary-light); color: var(--primary); }
+
+        .progress-block { margin-bottom: 24px; }
+
+        .progress-text {
+            display: flex;
+            justify-content: space-between;
+            font-size: 15px;
+            margin-bottom: 6px;
+        }
+
+        .progress-bar {
+            height: 12px;
+            border-radius: 999px;
+            background: #fff;
+            border: 1px solid #C9D3E0;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0;
+            border-radius: 999px;
+            background: var(--primary);
+            transition: width .4s;
+        }
+
+        /* ---------- Map + side panel ---------- */
         .route-layout {
             display: grid;
-            grid-template-columns: minmax(500px, 1fr) 300px;
-            gap: 20px;
+            grid-template-columns: minmax(0, 1fr) 320px;
+            gap: 24px;
             align-items: start;
         }
 
         #map {
             width: 100%;
-            height: 460px;
+            height: 440px;
             border-radius: var(--radius);
             border: 1px solid var(--border);
         }
 
-        .route-details {
-            background-color: var(--card);
+        .route-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+        }
+
+        .panel-section h3 {
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: .05em;
+            color: var(--muted);
+            margin: 0 0 6px;
+        }
+
+        .next-stop {
+            border: 2px solid var(--primary);
             border-radius: var(--radius);
-            padding: 20px;
+            padding: 16px;
+            background: #fff;
         }
 
-        .route-details h2 {
-            margin-bottom: 5px;
-        }
+        .next-stop .next-kind { font-weight: 700; font-size: 17px; }
+        .next-stop .next-address { margin: 4px 0 12px; }
+        .next-stop .form-group { margin: 10px 0 8px; }
+        .next-stop .btn { width: 100%; margin-top: 6px; }
 
-        .route-details h3 {
-            margin-bottom: 20px;
-        }
-
-        .route-summary {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 10px;
-            margin: 15px 0 25px;
-        }
-
-        .route-summary-item {
-            background-color: #fff;
-            border-radius: 8px;
-            padding: 10px;
-        }
-
-        .route-summary-item strong {
-            display: block;
-            margin-bottom: 3px;
-        }
+        .route-facts { font-size: 15px; line-height: 1.6; }
+        .route-facts .muted { color: var(--muted); font-size: 14px; }
 
         .route-actions {
             display: flex;
             flex-direction: column;
             gap: 10px;
-            margin-top: 20px;
         }
 
-        .route-actions .btn {
-            width: 100%;
-        }
+        .route-actions .btn { width: 100%; }
+
+        #routeError:empty { display: none; }
 
         .route-actions button:disabled {
             opacity: 0.45;
             cursor: not-allowed;
         }
 
-        @media (max-width: 1000px) {
-            .route-layout {
-                grid-template-columns: 1fr;
-            }
+        /* ---------- Orders on the route ---------- */
+        .orders-section { margin-top: 32px; }
 
-            #map {
-                height: 380px;
-            }
+        .orders-section > p { color: var(--muted); margin-top: -4px; }
+
+        .route-orders {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 16px;
+            align-items: start;
+            list-style: none;
+            padding: 0;
+            margin: 12px 0 0;
+        }
+
+        .order-card {
+            background: var(--card);
+            border-radius: var(--radius);
+            padding: 16px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .order-card.is-done { opacity: .65; }
+
+        .order-card-head {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .order-number {
+            flex: none;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: var(--primary);
+            color: #fff;
+            font-weight: 700;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .order-card-head strong { flex: 1; }
+
+        .order-places { display: grid; gap: 4px; font-size: 14px; }
+        .order-places span { color: var(--muted); display: inline-block; width: 42px; }
+
+        .order-meta { font-size: 13px; color: var(--muted); }
+
+        .order-note {
+            font-size: 13px;
+            border-left: 3px solid #E0B84C;
+            padding-left: 8px;
+        }
+
+        .order-move { display: flex; gap: 6px; }
+        .order-move .btn { flex: 1; }
+
+        .rto-box { border-top: 1px solid var(--border); padding-top: 10px; font-size: 14px; }
+
+        @media (max-width: 1000px) {
+            .route-layout { grid-template-columns: 1fr; }
+            #map { height: 360px; }
         }
     </style>
     <!-- Who is logged in: accounts.js (users) + session.js (the logged-in user).
@@ -139,124 +228,73 @@
                 <h1>Active Route</h1>
             </div>
 
-            <h2 id="activeOrderTitle">Active Order</h2>
-
-            <!-- Shown when there is no active order (filled by the script below) -->
+            <!-- Shown when there is no active route (filled by the script) -->
             <div id="noActiveOrder" hidden></div>
 
-            <div class="route-layout" id="routeLayout">
+            <div id="routeLayout" hidden>
 
-                <!-- Mapa -->
-                <div id="map"></div>
+                <!-- Title, status and progress -->
+                <div class="route-header">
+                    <h2 id="activeOrderTitle">Active Route</h2>
+                    <span class="status-pill" id="statusPill" role="status"></span>
+                </div>
 
-                <!-- Informação da encomenda -->
-                <section class="route-details">
-                    <h2>Order Information</h2>
-                    <h3 id="routeName">Porto → Aveiro</h3>
-
-                    <p class="text-muted" id="routeLoad"></p>
-
-                    <!-- "2/5 deliveries completed" (courier-active-route.js) -->
-                    <div class="route-progress" id="routeProgress" hidden>
-                        <div class="capacity-label"><span>Progress</span><span id="progressText"></span></div>
-                        <div class="capacity-bar"><div class="capacity-fill progress-fill" id="progressFill"></div></div>
+                <div class="progress-block">
+                    <div class="progress-text">
+                        <strong id="progressText"></strong>
+                        <span class="text-muted" id="progressHint"></span>
                     </div>
+                    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+                </div>
 
-                    <!-- Load of the route against the vehicle's limits -->
-                    <div id="routeCapacity" hidden>
-                        <div class="capacity-row">
-                            <div class="capacity-label"><span>Weight</span><span id="weightText"></span></div>
-                            <div class="capacity-bar"><div class="capacity-fill" id="weightFill"></div></div>
+                <div class="route-layout">
+
+                    <!-- Map: green pins = pickups, red = drop-offs; the number is the order's number below -->
+                    <div id="map"></div>
+
+                    <aside class="route-panel">
+
+                        <!-- The one thing to do now -->
+                        <section class="next-stop" id="nextStop" aria-live="polite"></section>
+
+                        <!-- Distance, time and vehicle -->
+                        <section class="panel-section">
+                            <h3>Route</h3>
+                            <div class="route-facts">
+                                <span id="routeDistance">Calculating...</span> ·
+                                <span id="routeDuration">Calculating...</span>
+                                <div class="muted" id="poolSavings" hidden></div>
+                            </div>
+                        </section>
+
+                        <section class="panel-section">
+                            <h3><label for="vehicle">Vehicle</label></h3>
+                            <select id="vehicle">
+                                <option value="" selected>Select Vehicle</option>
+                            </select>
+                            <div class="route-facts">
+                                <div class="muted" id="routeLoad"></div>
+                            </div>
+                        </section>
+
+                        <span id="routeError" class="error-message" role="alert"></span>
+
+                        <div class="route-actions">
+                            <button type="button" id="startDelivery" class="btn btn-primary">
+                                Start Route
+                            </button>
+                            <button type="button" id="cancelOrder" class="btn btn-danger">
+                                Cancel Route
+                            </button>
                         </div>
-                        <div class="capacity-row">
-                            <div class="capacity-label"><span>Volume</span><span id="volumeText"></span></div>
-                            <div class="capacity-bar"><div class="capacity-fill" id="volumeFill"></div></div>
-                        </div>
-                    </div>
+                    </aside>
+                </div>
 
-                    <!-- Where to go next, with a Google Maps link -->
-                    <div class="next-stop" id="nextStop" hidden>
-                        <div>
-                            <small class="text-muted">Next stop</small><br>
-                            <strong id="nextStopText"></strong>
-                        </div>
-                        <a id="navigateNext" class="btn btn-outline btn-small" target="_blank" rel="noopener">
-                            Open in Google Maps
-                        </a>
-                    </div>
-
-                    <p class="text-muted" id="reorderHint" hidden>Use the arrows to change the delivery order before you start.</p>
-
-                    <!-- One line per order on this route (filled by courier-active-route.js) -->
-                    <ol class="route-stops" id="routeStops"></ol>
-
-                    <!-- Informação calculada através da rota -->
-                    <div class="route-summary">
-                        <div class="route-summary-item">
-                            <strong>Distance</strong>
-                            <span id="routeDistance">Calculating...</span>
-                        </div>
-
-                        <div class="route-summary-item">
-                            <strong>Estimated time</strong>
-                            <span id="routeDuration">Calculating...</span>
-                        </div>
-                    </div>
-
-                    <!-- Pooled route vs. the same orders one at a time (route-map.js) -->
-                    <div class="pool-savings" id="poolSavings" hidden></div>
-
-                    <!-- Escolha do veículo -->
-                    <div class="form-group">
-                        <label for="vehicle">Vehicle:</label>
-
-                        <!-- Filled from the courier's vehicles (from the server).
-                             Vehicles that can't be used are shown but disabled,
-                             with the reason next to them. -->
-                        <select id="vehicle">
-                            <option value="" selected>Select Vehicle</option>
-                        </select>
-                        <small class="vehicle-hint">Only approved vehicles with valid documents that can carry this load can be chosen.</small>
-                    </div>
-
-                    <!-- Estado da entrega -->
-                    <div class="form-group">
-                        <label for="status">Status:</label>
-
-                        <input
-                            type="text"
-                            id="status"
-                            value=""
-                            readonly>
-                    </div>
-
-                    <!-- Mensagens de erro -->
-                    <span id="routeError" class="error-message"></span>
-
-                    <!-- Ações -->
-                    <div class="route-actions">
-                        <button
-                            type="button"
-                            id="startDelivery"
-                            class="btn btn-primary">
-                            Start Delivery
-                        </button>
-
-                        <button
-                            type="button"
-                            id="completeDelivery"
-                            class="btn btn-success"
-                            disabled>
-                            Complete Delivery
-                        </button>
-
-                        <button
-                            type="button"
-                            id="cancelOrder"
-                            class="btn btn-danger">
-                            Cancel Order
-                        </button>
-                    </div>
+                <!-- One card per order on the route -->
+                <section class="orders-section">
+                    <h2>Orders on this route</h2>
+                    <p id="ordersHint"></p>
+                    <ol class="route-orders" id="routeStops"></ol>
                 </section>
             </div>
         </main>

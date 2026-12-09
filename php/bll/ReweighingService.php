@@ -61,8 +61,13 @@ class ReweighingService
                 throw new DomainException('Order not found in your active route.', 404);
             }
 
-            // A pesagem só pode ocorrer durante Initiated ou In Progress
-            if (!in_array($order['status'], ['initiated', 'in_progress'], true)) {
+            // A pesagem é feita no momento da recolha (pickup), por isso só
+            // depois de a rota ter começado (encomenda In Progress)
+            if ($order['status'] === 'initiated') {
+                throw new DomainException('Start the route first: the parcel is weighed when you pick it up.', 409);
+            }
+
+            if ($order['status'] !== 'in_progress') {
                 throw new DomainException('This order cannot be reweighed in its current status.', 409);
             }
 

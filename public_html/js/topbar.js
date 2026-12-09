@@ -46,143 +46,27 @@ const topbarName = pageUser.name;
 
 
 /* ---------------------------------------------------------
-   1. NOTIFICATIONS FOR EACH ROLE
-   Sample data for Sprint 1, matching the other pages.
-   Couriers get real alerts calculated from their vehicles.
+   1. NOTIFICATIONS
+   The server builds them for the logged-in user only
+   (api/notifications.php -> NotificationService), from the
+   current data, so they match what the pages show:
+   Client  -> their own orders
+   Courier -> offers, orders on hold, vehicles and documents
+   Staff   -> what the three Staff pages list
+   Admin   -> staff registrations to approve
    --------------------------------------------------------- */
-const ROLE_NOTIFICATIONS = {
-    Client: [
-        { icon: "ti-truck", text: "Order #1002 is on its way (In Progress).", link: "client_orders.html?order=1002" },
-        { icon: "ti-circle-check", text: "Order #1001 was delivered. Proof of delivery available.", link: "client_orders.html?order=1001" }
-    ],
-    Courier: []
-};
-
-// "3 couriers are waiting" / "1 courier is waiting"
-function countText(count, singular, plural, verbOne, verbMany) {
-    return count + " " + (count === 1 ? singular + " " + verbOne : plural + " " + verbMany);
-}
-
-// Staff: counted from accounts.js and vehicles.js when the page
-// loads them, so the numbers match the Staff pages exactly.
-// (3, 3 and 5 are the sample numbers, for pages that don't.)
-
-// Retrieve the real number of pending account approvals
-async function getPendingAccountCount() {
-
+async function getNotifications() {
     try {
-
-        const response = await fetch(
-            "api/account_approvals.php",
-            {
-                credentials: "same-origin",
-                cache: "no-store"
-            }
-        );
-
-        const result = await response.json();
-
-        if (!response.ok || !result.ok) {
-            throw new Error("Unable to load account approvals.");
-        }
-
-        return result.data.filter(
-            user => user.account_status === "pending"
-        ).length;
-
-    } catch (error) {
-
-        console.error(error);
-        return 0;
-    }
-}
-
-// Reads the "data" of one of our API endpoints, or null if it fails
-async function fetchTopbarData(url) {
-    try {
-        const response = await fetch(url, { credentials: "same-origin" });
-        const result = await response.json();
-        return response.ok && result.ok ? result.data : null;
-    } catch (error) {
-        console.error(error);
-        return null;
-    }
-}
-
-// Staff: couriers and vehicles waiting for approval, and vehicle
-// documents that need a review (expired, expiring or newly uploaded)
-async function getStaffNotifications() {
-    const couriers = await getPendingAccountCount();
-
-    const pendingVehicles = await fetchTopbarData("api/vehicles.php?status=pending");
-    const vehicles = pendingVehicles ? pendingVehicles.length : 0;
-
-    const attention = await fetchTopbarData("api/vehicle_documents.php?view=attention");
-    const documents = attention ? attention.expiring.length + attention.renewals.length : 0;
-
-    const list = [];
-    if (couriers > 0) {
-        list.push({ icon: "ti-user-check", text: countText(couriers, "courier", "couriers", "is", "are") + " waiting for approval.", link: "staff_courier_approvals.html" });
-    }
-    if (vehicles > 0) {
-        list.push({ icon: "ti-truck", text: countText(vehicles, "vehicle", "vehicles", "is", "are") + " waiting for approval.", link: "staff_vehicle_approvals.html" });
-    }
-    if (documents > 0) {
-        list.push({ icon: "ti-alert-triangle", text: (documents === 1 ? "1 vehicle document needs" : documents + " vehicle documents need") + " a review.", link: "staff_alerts.html" });
-    }
-    return list;
-}
-
-// Admin: staff registrations waiting (accounts.js), 4 in the sample
-async function getAdminNotifications() {
-    const pending = await getPendingAccountCount();
-    if (pending === 0) {
-        return [];
-    }
-    return [{ icon: "ti-user-check", text: countText(pending, "staff registration", "staff registrations", "is", "are") + " waiting for approval.", link: "admin-staff.html" }];
-}
-
-// Courier: the unread alerts from the server (expired or expiring
-// documents, Staff reminders and decisions about their vehicles).
-// They are marked as read when the courier opens My Vehicles.
-const ALERT_ICONS = {
-    expired: "ti-alert-triangle",
-    expiring: "ti-clock",
-    reminder: "ti-bell-ringing",
-    updated: "ti-info-circle"
-};
-
-async function getCourierNotifications() {
-    const data = await fetchTopbarData("api/alerts.php");
-    if (data === null) {
-        return [];
-    }
-    return data.alerts
-        .filter(function (alert) { return !alert.is_read; })
-        .map(function (alert) {
-            return {
-                icon: ALERT_ICONS[alert.alert_type] || "ti-bell",
-                text: alert.message,
-                link: "courier-vehicles.html"
-            };
+        const response = await fetch("api/notifications.php", {
+            credentials: "same-origin",
+            cache: "no-store"
         });
-}
-
-function getNotifications(role) {
-    // The sample notifications are about the demo client's orders
-    if (role === "Client" && typeof isDemoUser === "function" && !isDemoUser("client")) {
+        const result = await response.json();
+        return response.ok && result.ok ? result.data : [];
+    } catch (error) {
+        console.error(error);
         return [];
     }
-    if (role === "Courier") {
-        return getCourierNotifications();
-    }
-    if (role === "Staff") {
-        return getStaffNotifications();
-    }
-    if (role === "Admin") {
-        return getAdminNotifications();
-    }
-    return ROLE_NOTIFICATIONS[role] || [];
 }
 
 
@@ -235,43 +119,52 @@ function createIcon(iconName) {
 /* ---------------------------------------------------------
    3. BUILD THE BAR
    --------------------------------------------------------- */
-function buildNotificationsMenu(notifications) {
+function buildNotificationsMenu() {
     const wrapper = createElement("div", "topbar-item");
 
     const button = createElement("button", "topbar-icon-button");
     button.type = "button";
-    button.setAttribute("aria-label", "Notifications (" + notifications.length + ")");
     button.setAttribute("aria-expanded", "false");
     button.append(createIcon("ti-bell"));
 
-    if (notifications.length > 0) {
-        button.append(createElement("span", "topbar-badge", String(notifications.length)));
-    }
-
     const panel = createElement("div", "topbar-panel topbar-notifications");
     panel.hidden = true;
-    panel.append(createElement("p", "topbar-panel-title", "Notifications"));
+
+    wrapper.append(button, panel);
+    return { wrapper: wrapper, button: button, panel: panel };
+}
+
+// Puts the notifications in the bell (badge = how many there are)
+function fillNotifications(menu, notifications) {
+    const oldBadge = menu.button.querySelector(".topbar-badge");
+    if (oldBadge) {
+        oldBadge.remove();
+    }
+    menu.button.setAttribute("aria-label", "Notifications (" + notifications.length + ")");
+    if (notifications.length > 0) {
+        menu.button.append(createElement("span", "topbar-badge", String(notifications.length)));
+    }
+
+    menu.panel.replaceChildren(createElement("p", "topbar-panel-title", "Notifications"));
 
     if (notifications.length === 0) {
         // Friendly empty state
         const empty = createElement("div", "topbar-empty");
         empty.append(createIcon("ti-bell-check"), createElement("span", "", "You're all caught up."));
-        panel.append(empty);
-    } else {
-        const list = createElement("ul", "topbar-list");
-        notifications.forEach(function (notification) {
-            const item = document.createElement("li");
-            const link = createElement("a", "topbar-notification");
-            link.href = notification.link;
-            link.append(createIcon(notification.icon), createElement("span", "", notification.text));
-            item.append(link);
-            list.append(item);
-        });
-        panel.append(list);
+        menu.panel.append(empty);
+        return;
     }
 
-    wrapper.append(button, panel);
-    return { wrapper: wrapper, button: button, panel: panel };
+    const list = createElement("ul", "topbar-list");
+    notifications.forEach(function (notification) {
+        const item = document.createElement("li");
+        const link = createElement("a", "topbar-notification");
+        link.href = notification.link;
+        link.append(createIcon(notification.icon), createElement("span", "", notification.text));
+        item.append(link);
+        list.append(item);
+    });
+    menu.panel.append(list);
 }
 
 function buildUserMenu(name, role) {
@@ -370,15 +263,26 @@ async function renderTopbar() {
     const role = topbarSettings.role || "";
 
     const bar = createElement("header", "app-topbar");
- const notificationsMenu = buildNotificationsMenu(
-    await getNotifications(role)
-);
+    const notificationsMenu = buildNotificationsMenu();
     const userMenu = buildUserMenu(name, role);
     connectMenu(notificationsMenu);
     connectMenu(userMenu);
 
     bar.append(notificationsMenu.wrapper, userMenu.wrapper);
     main.prepend(bar);                           // first thing inside <main>
+
+    // Load now, again every time the bell is opened (so it reflects what
+    // was just done on the page) and every minute
+    async function refresh() {
+        fillNotifications(notificationsMenu, await getNotifications());
+    }
+    notificationsMenu.button.addEventListener("click", function () {
+        if (!notificationsMenu.panel.hidden) {
+            refresh();
+        }
+    });
+    setInterval(refresh, 60000);
+    await refresh();
 }
 
 renderTopbar();
