@@ -87,6 +87,40 @@
             transition: width .2s;
         }
 
+        .pool-order.no-fit {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+
+        .no-fit-reason {
+            display: block;
+            color: #C0392B;
+            font-weight: 600;
+        }
+
+        .offer-timer {
+            color: #B26A00;
+            font-weight: 600;
+        }
+
+        .pool-savings {
+            margin-top: 14px;
+            padding: 12px 14px;
+            border-radius: 10px;
+            background: #EAF6EE;
+            font-size: 14px;
+        }
+
+        .pool-savings.savings-negative {
+            background: #FDF1E6;
+        }
+
+        .savings-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
         .capacity-fill.over {
             background-color: var(--danger, #D64545);
         }
@@ -182,7 +216,7 @@
                 <!-- Orders that can be pooled -->
                 <section>
                     <h2>Available orders</h2>
-                    <p class="text-muted" id="ordersHint">Tick the orders in the order you want to deliver them.</p>
+                    <p class="text-muted" id="ordersHint">These are the orders dispatch offered you. Tick them in the order you want to deliver them.</p>
                     <div class="pool-orders" id="poolOrders"></div>
                 </section>
 
@@ -227,6 +261,9 @@
                             <span id="routeDuration">—</span>
                         </div>
                     </div>
+
+                    <!-- Pooled route vs. the same orders one at a time (route-map.js) -->
+                    <div class="pool-savings" id="poolSavings" hidden></div>
                 </aside>
             </div>
         </main>

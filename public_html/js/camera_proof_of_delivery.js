@@ -458,7 +458,12 @@ confirmButton.addEventListener("click", async function () {
         stopCamera();
 
         alert("Order #" + activeOrder.order_id + " completed successfully.");
-        window.location.href = "courier-completed-orders.html";
+
+        // More orders left on the route: back to Active Route (its progress
+        // shows the new count). Last order: the route is done.
+        window.location.href = payload.data.route_completed
+            ? "courier-completed-orders.html"
+            : "courier-active-route.html";
 
     } catch (error) {
         console.error(error);

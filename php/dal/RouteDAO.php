@@ -150,10 +150,22 @@ class RouteDAO
     }
 
 
+    // Locks the courier's user row (use inside a transaction). Two requests
+    // from the same courier then run one after the other, so the
+    // "one active route" check can't be passed by both at the same time.
+    public function lockCourier(int $courierId): void
+    {
+        $stmt = $this->db->prepare("SELECT user_id FROM `user` WHERE user_id = ? FOR UPDATE");
+        $stmt->execute([$courierId]);
+    }
+
+
     /* ---------- Orders that can join a route ---------- */
 
     // Locks the given orders and returns them (use inside a transaction).
     // on_active_route = 1 when the order is already on an unfinished route.
+    // Always locked in order_id order, so two couriers asking for the same
+    // orders in a different order wait for each other instead of deadlocking.
     public function getOrdersForUpdate(array $orderIds): array
     {
         if (empty($orderIds)) {
@@ -179,6 +191,7 @@ class RouteDAO
                 ) AS on_active_route
             FROM orders o
             WHERE o.order_id IN ($placeholders)
+            ORDER BY o.order_id
             FOR UPDATE
         ";
 
@@ -304,6 +317,21 @@ class RouteDAO
         $stmt->execute([$status, $routeId]);
 
         return $stmt->rowCount() === 1;
+    }
+
+
+    // Moves one stop to a new position (reordering before the route starts)
+    public function setStopSequence(int $routeId, int $orderId, int $sequence): void
+    {
+        $sql = "
+            UPDATE route_stop
+            SET stop_sequence = ?
+            WHERE route_id = ?
+              AND order_id = ?
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$sequence, $routeId, $orderId]);
     }
 
 

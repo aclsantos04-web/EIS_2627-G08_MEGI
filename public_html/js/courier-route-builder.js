@@ -1,9 +1,12 @@
 /* =========================================================
    courier-route-builder.js — WP2 ROUTE POOLING
-   1. Load the paid orders and the courier's vehicles
-   2. Tick orders (in delivery order) and choose a vehicle
-   3. See the total weight / volume against the vehicle's limits
-      and the multi-stop route on the map
+   1. Load the orders dispatch offered to the courier (WP3) and
+      the courier's vehicles
+   2. Tick orders (in delivery order) and choose a vehicle.
+      Orders that would overload the vehicle can't be ticked.
+   3. See the total weight / volume against the vehicle's limits (%),
+      the multi-stop route on the map and the distance saved by
+      pooling compared with one order at a time
    4. Create the route (the server checks the capacity again)
    ========================================================= */
 
@@ -19,6 +22,7 @@ let selectedIds = [];       // ticked orders, in the order they were ticked
 let map = null;             // the Leaflet map, redrawn when the selection changes
 let mapTimer = null;
 let busy = false;
+let loadedAt = 0;           // when the offers were loaded (for the countdown)
 
 
 /* ---------------------------------------------------------
@@ -35,6 +39,8 @@ async function loadBuilder() {
 
     orders = data.orders;
     vehicles = data.vehicles;
+    loadedAt = Date.now();
+    selectedIds = [];
     maxOrders = data.max_orders;
 
     // One route at a time: finish the current one first
@@ -49,8 +55,8 @@ async function loadBuilder() {
 
     if (orders.length === 0) {
         showNotice(
-            "No orders to pool",
-            "There are no paid orders waiting for a courier right now.",
+            "No orders offered to you",
+            "Dispatch offers you orders close to where you are. When you get more than one offer, you can combine them here.",
             { text: "See available orders", href: "courier-available-orders.html" }
         );
         return;
@@ -59,6 +65,7 @@ async function loadBuilder() {
     renderVehicles();
     renderOrders();
     updateSummary();
+    tickOffers();
 }
 
 // Replaces the builder with a message (validation.js)
@@ -114,6 +121,18 @@ function renderOrders() {
         details.textContent = order.weight_kg + " kg · " + order.volume_m3 + " m³ · " +
             order.distance_km + " km · for " + order.client_name;
         info.append(title, document.createElement("br"), places, document.createElement("br"), details);
+
+        // Time left to accept dispatch's offer (WP3)
+        if (order.seconds_left !== null) {
+            const timer = document.createElement("small");
+            timer.className = "offer-timer";
+            info.append(document.createElement("br"), timer);
+        }
+
+        // Why the order can't be added (too heavy / too big for the vehicle)
+        const reason = document.createElement("small");
+        reason.className = "no-fit-reason";
+        info.append(reason);
 
         // Shows the stop number once ticked
         const number = document.createElement("span");
@@ -176,8 +195,9 @@ function showCapacity(fillId, textId, used, limit, unit) {
         return false;
     }
 
-    text.textContent = rounded + " / " + limit + " " + unit;
-    fill.style.width = Math.min(100, (used / limit) * 100) + "%";
+    const percent = Math.round((used / limit) * 100);
+    text.textContent = rounded + " / " + limit + " " + unit + " · " + percent + "%";
+    fill.style.width = Math.min(100, percent) + "%";
     fill.classList.toggle("over", used > limit);
     return used > limit;
 }
@@ -215,10 +235,70 @@ function updateSummary() {
         builderError.textContent = "";
     }
 
+    markOrdersThatDontFit(vehicle, weight, volume);
+
     buildButton.disabled = busy || selected.length === 0 || !vehicle || tooHeavy || tooBig;
 
     scheduleMapRedraw(selected);
 }
+
+// With a vehicle chosen, an order that would not fit next to the ones
+// already ticked can't be ticked (it is greyed out with the reason)
+function markOrdersThatDontFit(vehicle, weight, volume) {
+    ordersBox.querySelectorAll(".pool-order").forEach(function (card) {
+        const order = orders.find(function (o) { return o.order_id === Number(card.dataset.orderId); });
+        const checkbox = card.querySelector("input");
+        const reason = card.querySelector(".no-fit-reason");
+        let problem = "";
+
+        if (vehicle && !checkbox.checked) {
+            const extraKg = weight + order.weight_kg - vehicle.max_weight_kg;
+            const extraM3 = volume + order.volume_m3 - vehicle.max_vol_m3;
+            if (extraKg > 0) {
+                problem = "Doesn't fit: " + (Math.round(extraKg * 1000) / 1000) + " kg over the limit";
+            } else if (extraM3 > 0) {
+                problem = "Doesn't fit: " + (Math.round(extraM3 * 10000) / 10000) + " m³ over the limit";
+            }
+        }
+
+        if (card.classList.contains("expired")) {
+            problem = "Offer expired";
+        }
+
+        reason.textContent = problem;
+        card.classList.toggle("no-fit", problem !== "");
+        checkbox.disabled = problem !== "" || busy;
+    });
+}
+
+// Counts down each offer; an expired offer can't be ticked any more
+function tickOffers() {
+    const elapsed = Math.floor((Date.now() - loadedAt) / 1000);
+    let changed = false;
+
+    ordersBox.querySelectorAll(".pool-order").forEach(function (card) {
+        const order = orders.find(function (o) { return o.order_id === Number(card.dataset.orderId); });
+        const timer = card.querySelector(".offer-timer");
+        if (!order || order.seconds_left === null || !timer) {
+            return;
+        }
+
+        const left = order.seconds_left - elapsed;
+        timer.textContent = left > 0 ? "Offer expires in " + left + " s" : "";
+
+        if (left <= 0 && !card.classList.contains("expired")) {
+            card.classList.add("expired");
+            card.querySelector("input").checked = false;
+            selectedIds = selectedIds.filter(function (id) { return id !== order.order_id; });
+            changed = true;
+        }
+    });
+
+    if (changed) {
+        updateSummary();
+    }
+}
+setInterval(tickOffers, 1000);
 
 // The map asks OSRM for the road route, so wait until the courier
 // stops clicking before drawing it again
@@ -229,6 +309,7 @@ function scheduleMapRedraw(selected) {
             map.remove();                                 // Leaflet: delete the old map
         }
         map = drawRouteMap("map", routePointsFromStops(selected));   // route-map.js
+        showPoolingSavings("poolSavings", selected);                // route-map.js
     }, 400);
 }
 

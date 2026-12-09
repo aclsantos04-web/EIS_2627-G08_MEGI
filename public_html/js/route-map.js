@@ -10,6 +10,10 @@
    ]   (in the order the courier visits them)
 
    Used by: courier-active-route.html, courier-route-builder.html
+
+   Also: fetchRouteInfo() (distance/time of any list of points),
+   individualPointsFromStops() (the same orders one at a time, to
+   compare with the pooled route) and googleMapsLink() (navigation).
    ========================================================= */
 
 const ROUTE_COLOURS = {
@@ -72,6 +76,46 @@ function showRouteSummary(distanceText, durationText) {
     }
 }
 
+function formatKm(metres) {
+    return (metres / 1000).toFixed(1) + " km";
+}
+
+function formatMinutes(seconds) {
+    const minutes = Math.round(seconds / 60);
+    return minutes < 60 ? minutes + " min" : Math.floor(minutes / 60) + " h " + (minutes % 60) + " min";
+}
+
+// Asks OSRM for the road route through the points, in that order.
+// Resolves to { distance (metres), duration (seconds), geometry }.
+function fetchRouteInfo(points) {
+    if (points.length < 2) {
+        return Promise.resolve({ distance: 0, duration: 0, geometry: null });
+    }
+
+    // OSRM wants "longitude,latitude" pairs separated by ";",
+    // in the order they are visited (Leaflet uses [latitude, longitude])
+    const waypoints = points.map(function (point) {
+        return point.coords[1] + "," + point.coords[0];
+    }).join(";");
+
+    const url = "https://router.project-osrm.org/route/v1/driving/" + waypoints +
+        "?overview=full&geometries=geojson";
+
+    return fetch(url)
+        .then(function (response) {
+            if (!response.ok) {
+                throw new Error("Route service unavailable");
+            }
+            return response.json();
+        })
+        .then(function (data) {
+            if (data.code !== "Ok" || !data.routes || data.routes.length === 0) {
+                throw new Error("No route found");
+            }
+            return data.routes[0];
+        });
+}
+
 // Draws the map. Returns the Leaflet map, so a page can redraw it later.
 function drawRouteMap(mapId, points) {
     const map = L.map(mapId);
@@ -104,38 +148,15 @@ function drawRouteMap(mapId, points) {
     const allCoords = points.map(function (point) { return point.coords; });
     map.fitBounds(L.latLngBounds(allCoords), { padding: [40, 40] });
 
-    // OSRM wants "longitude,latitude" pairs separated by ";",
-    // in the order they are visited (Leaflet uses [latitude, longitude])
-    const waypoints = points.map(function (point) {
-        return point.coords[1] + "," + point.coords[0];
-    }).join(";");
-
-    const url = "https://router.project-osrm.org/route/v1/driving/" + waypoints +
-        "?overview=full&geometries=geojson";
-
-    fetch(url)
-        .then(function (response) {
-            if (!response.ok) {
-                throw new Error("Route service unavailable");
-            }
-            return response.json();
-        })
-        .then(function (data) {
-            if (data.code !== "Ok" || !data.routes || data.routes.length === 0) {
-                throw new Error("No route found");
-            }
-
-            const route = data.routes[0];
+    fetchRouteInfo(points)
+        .then(function (route) {
             const line = L.geoJSON(route.geometry, {
                 style: { color: ROUTE_COLOURS.line, weight: 5, opacity: 0.85 }
             }).addTo(map);
 
             map.fitBounds(line.getBounds(), { padding: [30, 30] });
 
-            showRouteSummary(
-                (route.distance / 1000).toFixed(1) + " km",
-                Math.round(route.duration / 60) + " min"
-            );
+            showRouteSummary(formatKm(route.distance), formatMinutes(route.duration));
         })
         .catch(function (error) {
             console.error("Error calculating route:", error);
@@ -152,9 +173,10 @@ function drawRouteMap(mapId, points) {
     return map;
 }
 
-// Turns a route's stops into map points: every pickup first, then
-// every drop-off, both in stop order (the courier collects all the
-// parcels, then delivers them). Delivered stops are left out.
+// Turns a route's stops into map points: first the pickups still to do,
+// then every drop-off, both in stop order (the courier collects all the
+// parcels, then delivers them). A parcel already picked up (weighed,
+// WP4) needs no pickup point. Delivered stops are left out.
 // Returned orders and orders on RTO hold are also excluded (WP4).
 function routePointsFromStops(stops) {
     const remaining = stops.filter(function (stop) {
@@ -162,13 +184,91 @@ function routePointsFromStops(stops) {
             !["completed", "returned", "cancelled", "rto_hold"].includes(stop.order_status);
     });
 
-    const pickups = remaining.map(function (stop) {
-        return { coords: stop.origin, kind: "pickup", label: "Order #" + stop.order_id + " · " + stop.origin_address };
+    const pickups = remaining.filter(function (stop) {
+        return !stop.picked_up;
+    }).map(function (stop) {
+        return { coords: stop.origin, kind: "pickup", orderId: stop.order_id,
+            label: "Order #" + stop.order_id + " · " + stop.origin_address };
     });
 
     const dropoffs = remaining.map(function (stop) {
-        return { coords: stop.destination, kind: "dropoff", label: "Order #" + stop.order_id + " · " + stop.dest_address };
+        return { coords: stop.destination, kind: "dropoff", orderId: stop.order_id,
+            label: "Order #" + stop.order_id + " · " + stop.dest_address };
     });
 
     return pickups.concat(dropoffs);
+}
+
+// The same orders done one at a time, in the same order:
+// pickup 1 -> drop-off 1 -> pickup 2 -> drop-off 2 -> ...
+// (what the courier would drive without pooling)
+function individualPointsFromStops(stops) {
+    const points = [];
+    stops.forEach(function (stop) {
+        points.push({ coords: stop.origin, kind: "pickup" });
+        points.push({ coords: stop.destination, kind: "dropoff" });
+    });
+    return points;
+}
+
+// Distance of the pooled route vs. the same orders one at a time.
+// Writes the result into the element with the given id ("" when < 2 orders).
+function showPoolingSavings(elementId, stops) {
+    const box = document.getElementById(elementId);
+    if (!box) {
+        return;
+    }
+
+    box.replaceChildren();
+    box.hidden = stops.length < 2;
+    if (stops.length < 2) {
+        return;
+    }
+
+    box.textContent = "Comparing with delivering one order at a time...";
+
+    const pooledPoints = stops.map(function (stop) {
+        return { coords: stop.origin, kind: "pickup" };
+    }).concat(stops.map(function (stop) {
+        return { coords: stop.destination, kind: "dropoff" };
+    }));
+
+    Promise.all([
+        fetchRouteInfo(individualPointsFromStops(stops)),
+        fetchRouteInfo(pooledPoints)
+    ]).then(function (results) {
+        const oneByOne = results[0].distance;
+        const pooled = results[1].distance;
+        const saved = oneByOne - pooled;
+        const percent = oneByOne > 0 ? Math.round((saved / oneByOne) * 100) : 0;
+
+        box.replaceChildren();
+        const rows = [
+            ["One order at a time", formatKm(oneByOne)],
+            ["Pooled route", formatKm(pooled)],
+            saved >= 0
+                ? ["Distance saved", formatKm(saved) + " (" + percent + "% less)"]
+                : ["Extra distance", formatKm(-saved) + " (" + Math.abs(percent) + "% more)"]
+        ];
+        rows.forEach(function (row) {
+            const line = document.createElement("div");
+            line.className = "savings-row";
+            const label = document.createElement("span");
+            label.textContent = row[0];
+            const value = document.createElement("strong");
+            value.textContent = row[1];
+            line.append(label, value);
+            box.append(line);
+        });
+        box.classList.toggle("savings-negative", saved < 0);
+    }).catch(function () {
+        box.textContent = "Distance comparison not available right now.";
+    });
+}
+
+// Opens a point in Google Maps with driving directions from where the
+// courier is now (the phone's location)
+function googleMapsLink(coords) {
+    return "https://www.google.com/maps/dir/?api=1&destination=" +
+        coords[0] + "," + coords[1] + "&travelmode=driving";
 }

@@ -4,12 +4,12 @@
  * Routes API (couriers)
  *
  * GET                                            -> the courier's active route, or null
- * POST { action: "accept",  order_id }           -> take one paid order (new route, vehicle chosen later)
+ * POST { action: "accept",  order_id }             -> accept the order dispatch offered (new route, vehicle chosen later)
  * POST { action: "start",   route_id, vehicle_id } -> Initiated -> In Progress
- * POST { action: "cancel",  route_id }           -> orders go back to Available Orders
- * POST multipart/form-data (deliver)            -> one order delivered with its Proof of Delivery
- *      fields: action=deliver, route_id, order_id, pod_type (signature | photo)
- *      file:   pod_file (PNG or JPG)
+ * POST { action: "reorder", route_id, order_ids }  -> new stop order, before starting
+ * POST { action: "cancel",  route_id }             -> orders go back to Available Orders
+ *
+ * Delivering an order (Proof of Delivery) is done in api/pod.php.
  */
 
 require_once __DIR__ . '/_auth.php';
@@ -46,24 +46,6 @@ try {
 
     $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
 
-    // Delivering sends the signature or photo, so it is a file upload
-    if (str_contains($contentType, 'multipart/form-data')) {
-
-        if (($_POST['action'] ?? '') !== 'deliver') {
-            JsonResponse::error('Invalid action.', 400);
-        }
-
-        JsonResponse::success(
-            $service->markDelivered(
-                $courier,
-                requirePositiveId($_POST, 'route_id'),
-                requirePositiveId($_POST, 'order_id'),
-                (string) ($_POST['pod_type'] ?? ''),
-                $_FILES['pod_file'] ?? null
-            )
-        );
-    }
-
     if (!str_contains($contentType, 'application/json')) {
         JsonResponse::error('Content-Type must be application/json.', 415);
     }
@@ -88,6 +70,16 @@ try {
 
             JsonResponse::success(
                 $service->start($courier, requirePositiveId($data, 'route_id'), $vehicleId)
+            );
+            break;
+
+        case 'reorder':
+            if (!isset($data['order_ids']) || !is_array($data['order_ids'])) {
+                JsonResponse::error('order_ids must be a list of order IDs.', 422);
+            }
+
+            JsonResponse::success(
+                $service->reorderStops($courier, requirePositiveId($data, 'route_id'), $data['order_ids'])
             );
             break;
 

@@ -11,6 +11,9 @@
          Loaded first, so every script on this page can use them. -->
     <script src="js/accounts.js"></script>
     <script src="js/session.js"></script>
+    <style>
+        .offer-timer { color: #B26A00; font-weight: 600; }
+    </style>
 </head>
 
 <body>
@@ -46,7 +49,7 @@
                 <h1>Available Orders</h1>
             </div>
 
-            <p class="page-intro">Orders waiting for a courier. You can do one order at a time: select it and accept it to start the route.</p>
+            <p class="page-intro">Orders dispatch offered you, closest first. Accept one before its offer expires to start the route, or combine several in the Route Builder.</p>
 
             <!-- Shown when the courier already has a route
                  ("single active task" rule, checked by the server) -->
@@ -82,7 +85,8 @@
     <script>
         /* =====================================================
            AVAILABLE ORDERS
-           1. Cards for every paid order no courier has taken yet
+           1. Cards for the orders dispatch offered this courier (WP3),
+              each with the time left to accept it
               (from the server: api/route_pool.php)
            2. Select one card, then "Accept Selection"
               (api/routes.php creates the courier's route)
@@ -94,6 +98,7 @@
         const selectionError = document.getElementById("selectionError");
         let selectedOrder = null;
         let accepting = false;
+        let loadedAt = 0;
 
         function createText(tag, text, className) {
             const element = document.createElement(tag);
@@ -122,8 +127,10 @@
                 acceptButton.disabled = true;
             }
 
+            loadedAt = Date.now();
+
             if (data.orders.length === 0) {
-                orderCards.append(createText("p", "There are no orders waiting for a courier right now.", "text-muted"));
+                orderCards.append(createText("p", "No orders have been offered to you right now. New offers appear here.", "text-muted"));
                 acceptButton.hidden = true;
                 return;
             }
@@ -149,6 +156,13 @@
                     createText("p", order.weight_kg + " kg · " + order.volume_m3 + " m³ · for " + order.client_name, "text-muted"),
                     button
                 );
+
+                // Time left to accept the offer (WP3)
+                if (order.seconds_left !== null) {
+                    const timer = createText("p", "", "offer-timer");
+                    timer.dataset.secondsLeft = order.seconds_left;
+                    button.before(timer);
+                }
 
                 // The client's delivery notes, so the courier knows before accepting
                 if (order.notes) {
@@ -198,6 +212,29 @@
                 acceptButton.disabled = false;
             }
         });
+
+        // Counts down each offer; an expired one can't be accepted
+        setInterval(function () {
+            const elapsed = Math.floor((Date.now() - loadedAt) / 1000);
+            document.querySelectorAll(".offer-timer").forEach(function (timer) {
+                const left = Number(timer.dataset.secondsLeft) - elapsed;
+                const card = timer.closest(".card");
+                const button = card.querySelector(".select-order-btn");
+
+                if (left > 0) {
+                    timer.textContent = "Offer expires in " + left + " s";
+                    return;
+                }
+
+                timer.textContent = "Offer expired";
+                button.disabled = true;
+                if (selectedOrder === Number(button.dataset.order)) {
+                    selectedOrder = null;
+                    button.textContent = "Select Order";
+                    card.classList.remove("is-selected");
+                }
+            });
+        }, 1000);
 
         loadOrders();
     </script>
