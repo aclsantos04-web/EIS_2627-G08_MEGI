@@ -22,8 +22,10 @@ const ROUTE_COLOURS = {
     line: "#1B4B91"
 };
 
-// A pin with the stop's number inside
-function createNumberedIcon(number, kind) {
+// A pin with the order's number inside. shift moves it sideways, so two
+// pins on the same address (e.g. one drop-off = the next pickup) both show.
+function createNumberedIcon(number, kind, shift) {
+    shift = shift || 0;
     const pin = document.createElement("div");
     pin.className = "route-pin route-pin-" + kind;
     pin.style.cssText = "width:30px;height:30px;border-radius:50%;border:2px solid white;" +
@@ -35,7 +37,7 @@ function createNumberedIcon(number, kind) {
         className: "",
         html: pin.outerHTML,
         iconSize: [30, 30],
-        iconAnchor: [15, 15],
+        iconAnchor: [15 - shift, 15],
         popupAnchor: [0, -15]
     });
 }
@@ -48,7 +50,7 @@ function addRouteLegend(map) {
         const box = L.DomUtil.create("div", "route-map-legend");
         box.style.cssText = "background:white;padding:9px 12px;border-radius:9px;" +
             "box-shadow:0 3px 10px rgba(0,0,0,.16);font-size:12px;line-height:1.7;color:#25364A;";
-        [["pickup", "Pickup"], ["dropoff", "Drop-off"], ["line", "Route"]].forEach(function (entry) {
+        [["pickup", "Pick up"], ["dropoff", "Deliver"], ["line", "Route"]].forEach(function (entry) {
             const row = document.createElement("div");
             const swatch = document.createElement("span");
             swatch.className = "route-legend-swatch route-legend-" + entry[0];
@@ -58,6 +60,10 @@ function addRouteLegend(map) {
             row.append(swatch, entry[1]);
             box.append(row);
         });
+        const note = document.createElement("div");
+        note.style.cssText = "margin-top:4px;color:#66758A;";
+        note.textContent = "Number = order no.";
+        box.append(note);
         return box;
     };
 
@@ -133,14 +139,22 @@ function drawRouteMap(mapId, points) {
         return map;
     }
 
-    // One numbered pin per point, in visiting order
+    // One pin per point. The number is the ORDER's number (the same one the
+    // page shows next to each order), so an order has a green pin with its
+    // number where it is collected and a red pin where it is delivered.
+    const pinsAtPlace = {};
     points.forEach(function (point, index) {
+        const number = point.number || (index + 1);
+        const place = point.coords[0].toFixed(4) + "," + point.coords[1].toFixed(4);
+        const shift = (pinsAtPlace[place] || 0) * 22;
+        pinsAtPlace[place] = (pinsAtPlace[place] || 0) + 1;
+
         const popup = document.createElement("div");
         const title = document.createElement("strong");
-        title.textContent = (index + 1) + ". " + (point.kind === "pickup" ? "Pickup" : "Drop-off");
+        title.textContent = (point.kind === "pickup" ? "Pick up" : "Deliver") + " · order " + number;
         popup.append(title, document.createElement("br"), point.label);
 
-        L.marker(point.coords, { icon: createNumberedIcon(index + 1, point.kind) })
+        L.marker(point.coords, { icon: createNumberedIcon(number, point.kind, shift) })
             .addTo(map)
             .bindPopup(popup);
     });
@@ -184,16 +198,22 @@ function routePointsFromStops(stops) {
             !["completed", "returned", "cancelled", "rto_hold"].includes(stop.order_status);
     });
 
+    // number = the order's position on the route (1, 2, 3...), kept even
+    // after earlier orders are delivered, so pins match the order list
+    function numberOf(stop) {
+        return stops.indexOf(stop) + 1;
+    }
+
     const pickups = remaining.filter(function (stop) {
         return !stop.picked_up;
     }).map(function (stop) {
-        return { coords: stop.origin, kind: "pickup", orderId: stop.order_id,
-            label: "Order #" + stop.order_id + " · " + stop.origin_address };
+        return { coords: stop.origin, kind: "pickup", orderId: stop.order_id, number: numberOf(stop),
+            address: stop.origin_address, label: "Order #" + stop.order_id + " · " + stop.origin_address };
     });
 
     const dropoffs = remaining.map(function (stop) {
-        return { coords: stop.destination, kind: "dropoff", orderId: stop.order_id,
-            label: "Order #" + stop.order_id + " · " + stop.dest_address };
+        return { coords: stop.destination, kind: "dropoff", orderId: stop.order_id, number: numberOf(stop),
+            address: stop.dest_address, label: "Order #" + stop.order_id + " · " + stop.dest_address };
     });
 
     return pickups.concat(dropoffs);
@@ -209,6 +229,30 @@ function individualPointsFromStops(stops) {
         points.push({ coords: stop.destination, kind: "dropoff" });
     });
     return points;
+}
+
+// Resolves to { oneByOne, pooled, saved, percent } (metres / %)
+function compareWithOneByOne(stops) {
+    const pooledPoints = stops.map(function (stop) {
+        return { coords: stop.origin, kind: "pickup" };
+    }).concat(stops.map(function (stop) {
+        return { coords: stop.destination, kind: "dropoff" };
+    }));
+
+    return Promise.all([
+        fetchRouteInfo(individualPointsFromStops(stops)),
+        fetchRouteInfo(pooledPoints)
+    ]).then(function (results) {
+        const oneByOne = results[0].distance;
+        const pooled = results[1].distance;
+        const saved = oneByOne - pooled;
+        return {
+            oneByOne: oneByOne,
+            pooled: pooled,
+            saved: saved,
+            percent: oneByOne > 0 ? Math.round((saved / oneByOne) * 100) : 0
+        };
+    });
 }
 
 // Distance of the pooled route vs. the same orders one at a time.
@@ -227,20 +271,11 @@ function showPoolingSavings(elementId, stops) {
 
     box.textContent = "Comparing with delivering one order at a time...";
 
-    const pooledPoints = stops.map(function (stop) {
-        return { coords: stop.origin, kind: "pickup" };
-    }).concat(stops.map(function (stop) {
-        return { coords: stop.destination, kind: "dropoff" };
-    }));
-
-    Promise.all([
-        fetchRouteInfo(individualPointsFromStops(stops)),
-        fetchRouteInfo(pooledPoints)
-    ]).then(function (results) {
-        const oneByOne = results[0].distance;
-        const pooled = results[1].distance;
-        const saved = oneByOne - pooled;
-        const percent = oneByOne > 0 ? Math.round((saved / oneByOne) * 100) : 0;
+    compareWithOneByOne(stops).then(function (result) {
+        const oneByOne = result.oneByOne;
+        const pooled = result.pooled;
+        const saved = result.saved;
+        const percent = result.percent;
 
         box.replaceChildren();
         const rows = [
