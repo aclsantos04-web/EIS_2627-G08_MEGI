@@ -6,24 +6,28 @@
  * - validar o peso real introduzido pelo courier;
  * - comparar o peso real com o peso declarado;
  * - recalcular o preço da encomenda;
- * - iniciar o workflow de Return to Origin quando necessário.
+ * - iniciar o workflow de Return to Origin quando necessário;
+ * - aplicar o prazo de pagamento definido pelo administrador.
  */
 
 require_once __DIR__ . '/../dal/Database.php';
 require_once __DIR__ . '/../dal/ReweighingDAO.php';
 require_once __DIR__ . '/PricingService.php';
+require_once __DIR__ . '/RtoSettingsService.php';
 
 class ReweighingService
 {
     private PDO $db;
     private ReweighingDAO $reweighingDAO;
     private PricingService $pricingService;
+    private RtoSettingsService $rtoSettingsService;
 
     public function __construct()
     {
         $this->db = Database::getConnection();
         $this->reweighingDAO = new ReweighingDAO();
         $this->pricingService = new PricingService();
+        $this->rtoSettingsService = new RtoSettingsService();
     }
 
 
@@ -129,10 +133,20 @@ class ReweighingService
 
             // ---------- Iniciar Return to Origin ----------
 
+            // Consulta o prazo de pagamento atualmente definido pelo administrador
+            $paymentDays = $this->rtoSettingsService->getPaymentDays();
+
             if (!$this->reweighingDAO->placeOnRtoHold(
-                $orderId, $courierId, $realWeight, $extraFee, $reason
+                $orderId, $courierId, $realWeight, $extraFee, $reason, $paymentDays
             )) {
                 throw new DomainException('Could not place the order on RTO hold.', 409);
+            }
+
+            // Consulta a data limite guardada para esta encomenda
+            $paymentDeadline = $this->reweighingDAO->getPaymentDeadline($orderId);
+
+            if ($paymentDeadline === null) {
+                throw new RuntimeException('Could not retrieve the RTO payment deadline.');
             }
 
             $this->db->commit();
@@ -148,6 +162,7 @@ class ReweighingService
                 'rto_required' => true,
                 'rto_extra_fee' => $extraFee,
                 'rto_reason' => $reason,
+                'rto_payment_deadline' => $paymentDeadline,
                 'status' => 'rto_hold',
                 'message' => 'Weight discrepancy detected. Delivery is on hold.'
             ];

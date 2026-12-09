@@ -4,7 +4,8 @@
  * Responsável pelas operações SQL relacionadas com o WP4:
  * - consultar a encomenda atribuída ao courier;
  * - registar o peso real da encomenda;
- * - atualizar o estado e os encargos adicionais de RTO.
+ * - atualizar o estado e os encargos adicionais de RTO;
+ * - guardar a data limite de pagamento do RTO.
  */
 
 require_once __DIR__ . '/Database.php';
@@ -70,13 +71,14 @@ class ReweighingDAO
         return $stmt->rowCount() === 1;
     }
 
-    // Regista o peso real e coloca a encomenda em RTO Hold
+    // Regista o peso real, define o prazo de pagamento e coloca a encomenda em RTO Hold
     public function placeOnRtoHold(
         int $orderId,
         int $courierId,
         float $realWeight,
         float $extraFee,
-        string $reason
+        string $reason,
+        int $paymentDays
     ): bool {
         $sql = "
             UPDATE orders
@@ -85,6 +87,7 @@ class ReweighingDAO
                 reweighed_at = CURRENT_TIMESTAMP,
                 rto_extra_fee = ?,
                 rto_reason = ?,
+                rto_payment_deadline = DATE_ADD(CURRENT_TIMESTAMP, INTERVAL ? DAY),
                 status = 'rto_hold'
             WHERE order_id = ?
               AND status IN ('initiated', 'in_progress')
@@ -92,8 +95,25 @@ class ReweighingDAO
         ";
 
         $stmt = $this->db->prepare($sql);
-        $stmt->execute([$realWeight, $courierId, $extraFee, $reason, $orderId]);
+        $stmt->execute([$realWeight, $courierId, $extraFee, $reason, $paymentDays, $orderId]);
 
         return $stmt->rowCount() === 1;
+    }
+
+    // Consulta a data limite de pagamento atribuída à encomenda
+    public function getPaymentDeadline(int $orderId): ?string
+    {
+        $sql = "
+            SELECT rto_payment_deadline
+            FROM orders
+            WHERE order_id = ?
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$orderId]);
+
+        $deadline = $stmt->fetchColumn();
+
+        return $deadline === false || $deadline === null ? null : $deadline;
     }
 }
