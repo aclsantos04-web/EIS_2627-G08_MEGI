@@ -127,18 +127,11 @@ window.CMSPayments = (() => {
                 );
             }
 
-            let checkoutUrl = validateCheckoutUrl(
-                payment.checkout_url
-            );
+            // Only use a checkout URL authorized by the backend
 
-            // Recover an existing checkout URL if available
-
-            if (!checkoutUrl) {
-
-                checkoutUrl = validateCheckoutUrl(
-                    sessionStorage.getItem(checkoutKey)
-                );
-            }
+const checkoutUrl = validateCheckoutUrl(
+    payment.checkout_url
+);
 
             // Remember the payment before leaving the CMS
 
@@ -149,12 +142,13 @@ window.CMSPayments = (() => {
 
             if (!checkoutUrl) {
 
-                throw new Error(
-                    "Payment is pending but the checkout " +
-                    "URL is unavailable. Please verify " +
-                    "the payment status."
-                );
-            }
+    sessionStorage.removeItem(checkoutKey);
+
+    throw new Error(
+        "This payment checkout is currently unavailable. " +
+        "Please refresh the page and try again."
+    );
+}
 
             sessionStorage.setItem(
                 checkoutKey,
