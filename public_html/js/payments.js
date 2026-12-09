@@ -212,9 +212,11 @@ window.CMSPayments = (() => {
 
         const url = new URL(window.location.href);
 
-        const returnedFromGateway =
-            url.searchParams.has("payment_id") ||
-            url.searchParams.has("status");
+       const returnedFromGateway =
+    url.searchParams.has("payment_id") ||
+    url.searchParams.has("status") ||
+    url.searchParams.has("token") ||
+    url.searchParams.has("PayerID");
 
         if (!returnedFromGateway) {
             return null;

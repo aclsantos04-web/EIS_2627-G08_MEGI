@@ -30,6 +30,7 @@ const PAGE_ROLES = {
 
     "courier-available-orders.html": "courier",
     "courier-active-route.html": "courier",
+    "courier-route-builder.html": "courier",
     "courier-completed-orders.html": "courier",
     "courier-proof-delivery.html": "courier",
     "courier-vehicles.html": "courier",
