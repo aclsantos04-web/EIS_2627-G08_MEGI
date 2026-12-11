@@ -40,9 +40,10 @@ INSTALLING (XAMPP, macOS or Windows)
    on localhost. If yours differ, create php/dal/config.local.php (see the
    comments in php/dal/Database.php). This file is not in Git.
 
-5. Payments (WP1): copy php/bll/payment.config.example.php to
-   php/bll/payment.config.local.php and fill in the MockGateway sandbox
-   credentials. This file is not in Git.
+5. Payments (WP1): php/bll/payment.config.local.php holds the team's
+   MockGateway sandbox credentials and is included in the repository, so
+   payments work out of the box. (In a real project keys would not be
+   committed; payment.config.example.php shows the expected format.)
 
 6. Open http://localhost/cms/public_html/
 

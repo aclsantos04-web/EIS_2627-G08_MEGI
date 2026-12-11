@@ -1,9 +1,6 @@
 # Each computer's own database settings (see php/dal/Database.php)
 php/dal/config.local.php
 
-# Local payment gateway credentials
-php/bll/payment.config.local.php
-
 # NetBeans settings that belong to one computer
 nbproject/private/
 
