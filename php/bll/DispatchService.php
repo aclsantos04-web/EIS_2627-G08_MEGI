@@ -5,7 +5,7 @@
  *
  * Every paid order is offered to the courier nearest to its pickup point.
  * A courier's position is where they made their last drop-off (brief).
- * The courier has 60 seconds to accept (Available Orders / Route Builder)
+ * The courier has 5 minutes to accept (Available Orders)
  * or decline. If they decline, or the time runs out, the order is offered
  * to the next nearest courier.
  *
@@ -24,8 +24,9 @@ require_once __DIR__ . '/../dal/DispatchProposalDAO.php';
 
 class DispatchService
 {
-    // Time a courier has to answer an offer (brief: e.g. 60 seconds)
-    public const OFFER_SECONDS = 60;
+    // Time a courier has to answer an offer (the brief's example is
+    // 60 seconds; 5 minutes leaves time to read the offers and pool them)
+    public const OFFER_SECONDS = 300;
 
     // A courier who declined / ignored an order is skipped for this long,
     // so the order goes to the other couriers first

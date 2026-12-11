@@ -29,7 +29,7 @@ class RoutePoolingService
     }
 
 
-    // Everything the Route Builder page needs:
+    // Everything the Available Orders page needs:
     // the orders that can be pooled, and the courier's vehicles
     public function getBuilderData(array $courier): array
     {
@@ -54,6 +54,8 @@ class RoutePoolingService
 
         return [
             'has_active_route' => $this->routeDAO->courierHasActiveRoute((int) $courier['user_id']),
+            // Start of the route, used to suggest the shortest stop order
+            'courier_position' => $this->routeDAO->getLastDropOff((int) $courier['user_id']),
             'dispatch_required' => RouteService::REQUIRE_DISPATCH_PROPOSAL,
             'max_orders' => self::MAX_ORDERS,
             'orders' => $orders,

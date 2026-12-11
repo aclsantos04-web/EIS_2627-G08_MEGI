@@ -271,7 +271,7 @@ INSERT INTO dispatch_proposal (order_id, courier_id, distance_km, offered_at, ex
   (14, 5, 4.60, NOW() - INTERVAL 37 MINUTE, NOW() - INTERVAL 36 MINUTE, 'expired', NULL),
   (13, 6, 5.80, NOW() - INTERVAL 4 MINUTE, NOW() - INTERVAL 3 MINUTE, 'expired', NULL);
 -- Paid orders 13, 14, 19, 20 and 21 have no open offer: the dispatcher
--- (WP3, DispatchService) offers each one, for 60 seconds, to the nearest
+-- (WP3, DispatchService) offers each one, for 5 minutes, to the nearest
 -- courier who is free and has a valid vehicle that can carry it. In this
 -- sample data that happens as soon as Diogo finishes route 9, or when
 -- Staff validate Pedro's new insurance.

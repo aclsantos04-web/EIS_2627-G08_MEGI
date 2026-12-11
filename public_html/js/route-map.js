@@ -9,7 +9,7 @@
      ...
    ]   (in the order the courier visits them)
 
-   Used by: courier-active-route.html, courier-route-builder.html
+   Used by: courier-active-route.html, courier-available-orders.html
 
    Also: fetchRouteInfo() (distance/time of any list of points),
    individualPointsFromStops() (the same orders one at a time, to

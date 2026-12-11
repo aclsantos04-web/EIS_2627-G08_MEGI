@@ -7,15 +7,205 @@
 
     <!-- CSS comum do projeto -->
     <link rel="stylesheet" href="css/style.css">
-    <!-- Who is logged in: accounts.js (users) + session.js (the logged-in user).
-         Loaded first, so every script on this page can use them. -->
+
+    <!-- CSS do Leaflet -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+    <!-- Styles for this page -->
+    <style>
+        .builder-layout {
+            display: grid;
+            grid-template-columns: minmax(320px, 1fr) 340px;
+            gap: 20px;
+            align-items: start;
+        }
+
+        .pool-orders {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* Each offer is a white .card (gradient line on top, style.css) */
+        .pool-order {
+            display: grid;
+            grid-template-columns: auto 1fr auto;
+            gap: 12px;
+            align-items: start;
+            margin-bottom: 0;
+            padding: 18px 16px 16px;
+            cursor: pointer;
+            transition: box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+
+        .pool-order:hover {
+            box-shadow: 0 11px 27px rgba(27, 75, 145, 0.10);
+        }
+
+        .pool-order.selected {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 2px var(--primary), 0 11px 27px rgba(27, 75, 145, 0.12);
+        }
+
+        .pool-order input {
+            margin-top: 4px;
+            width: 18px;
+            height: 18px;
+        }
+
+        .pool-order .stop-number {
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        /* "Your route" is a white .card too */
+        .builder-panel {
+            position: sticky;
+            top: 20px;
+            margin-bottom: 0;
+        }
+
+        .capacity-row {
+            margin: 12px 0;
+        }
+
+        .capacity-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 14px;
+            margin-bottom: 4px;
+        }
+
+        .capacity-bar {
+            height: 10px;
+            border-radius: 6px;
+            background-color: var(--page-soft);
+            overflow: hidden;
+        }
+
+        .capacity-fill {
+            height: 100%;
+            width: 0;
+            background-color: var(--success, #2E9E57);
+            transition: width .2s;
+        }
+
+        .pool-order.no-fit {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+
+        .offer-side {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 8px;
+        }
+
+        .offer-timer, .reserved-note {
+            display: block;
+            color: #B26A00;
+            font-weight: 600;
+        }
+
+        .pool-order.expired {
+            opacity: 0.55;
+        }
+
+        .order-suggestion {
+            background-color: var(--page-soft);
+            border-left: 4px solid var(--primary);
+            border-radius: 8px;
+            padding: 10px 12px;
+            margin-top: 12px;
+            font-size: 14px;
+        }
+
+        .order-suggestion .btn {
+            margin-top: 8px;
+        }
+
+        .no-fit-reason {
+            display: block;
+            color: #C0392B;
+            font-weight: 600;
+        }
+
+        .offer-timer {
+            color: #B26A00;
+            font-weight: 600;
+        }
+
+        .pool-savings {
+            margin-top: 14px;
+            padding: 12px 14px;
+            border-radius: 10px;
+            background: #EAF6EE;
+            font-size: 14px;
+        }
+
+        .pool-savings.savings-negative {
+            background: #FDF1E6;
+        }
+
+        .savings-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .capacity-fill.over {
+            background-color: var(--danger, #D64545);
+        }
+
+        #map {
+            width: 100%;
+            height: 380px;
+            border-radius: var(--radius);
+            border: 1px solid var(--border);
+            margin-top: 20px;
+        }
+
+        .route-summary {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .route-summary-item {
+            background-color: var(--card);
+            border-radius: 8px;
+            padding: 10px;
+        }
+
+        .route-summary-item strong {
+            display: block;
+        }
+
+        #buildRoute {
+            width: 100%;
+            margin-top: 15px;
+        }
+
+        #buildRoute:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        @media (max-width: 1000px) {
+            .builder-layout {
+                grid-template-columns: 1fr;
+            }
+
+            .builder-panel {
+                position: static;
+            }
+        }
+    </style>
+    <!-- Who is logged in: accounts.js (users) + session.js (the logged-in user). -->
     <script src="js/accounts.js"></script>
     <script src="js/session.js"></script>
-    <style>
-        .offer-timer, .reserved-note { color: #B26A00; font-weight: 600; }
-        .offer-actions { display: flex; gap: 8px; }
-        .offer-actions .btn { flex: 1; }
-    </style>
 </head>
 
 <body>
@@ -37,7 +227,6 @@
             <div class="sidebar-role"><span class="role-icon" aria-hidden="true">🚚</span> Courier Panel</div>
             <a href="courier-available-orders.html" class="active"><i class="ti ti-package" aria-hidden="true"></i> Available Orders</a>
             <a href="courier-active-route.html"><i class="ti ti-route" aria-hidden="true"></i> Active Route</a>
-            <a href="courier-route-builder.html"><i class="ti ti-route-2" aria-hidden="true"></i> Route Builder</a>
             <a href="courier-proof-delivery.html"><i class="ti ti-signature" aria-hidden="true"></i> Proof of Delivery</a>
             <a href="courier-vehicles.html"><i class="ti ti-truck" aria-hidden="true"></i> Vehicles</a>
             <a href="courier-completed-orders.html"><i class="ti ti-circle-check" aria-hidden="true"></i> Completed Orders</a>
@@ -45,254 +234,85 @@
             <a href="login.html" class="logout"><i class="ti ti-logout" aria-hidden="true"></i> Log out</a>
         </nav>
 
-        <!-- Conteúdo principal -->
         <main class="app-content">
             <div class="page-header">
                 <h1>Available Orders</h1>
+                <p class="text-muted">Dispatch offers you the paid orders closest to your last drop-off. Each offer lasts 5 minutes: tick one order to take it alone, or several to combine them into one trip (their total weight and volume must fit the vehicle you choose). Declined or expired offers go to the next courier.</p>
             </div>
 
-            <p class="page-intro">Dispatch offers you the orders closest to your last drop-off. You have 60 seconds to accept or decline each one; declined or expired offers go to the next courier. You can also combine several offers in the Route Builder.</p>
+            <!-- Shown when the courier already has a route (filled by the script) -->
+            <div id="builderNotice" hidden></div>
 
-            <!-- Shown when the courier already has a route
-                 ("single active task" rule, checked by the server) -->
-            <div class="alert alert-warning" id="activeOrderBox" hidden>
-                <span id="activeOrderText"></span>
-                <a href="courier-active-route.html" class="btn btn-primary btn-small">Go to Active Route</a>
-            </div>
+            <div class="builder-layout" id="builderLayout">
 
-            <!-- Order cards, filled from the server (see the script below) -->
-            <div class="card-grid" id="orderCards"></div>
+                <!-- Orders that can be pooled -->
+                <section>
+                    <h2>Offers for you</h2>
+                    <p class="text-muted" id="ordersHint">Tick the orders in the order you want to deliver them.</p>
+                    <div class="pool-orders" id="poolOrders"></div>
+                </section>
 
-            <!-- Confirmar seleção -->
-            <div class="accept-bar">
-                <button
-                    type="button"
-                    id="acceptSelection"
-                    class="btn btn-primary">
-                    Accept Selection
-                </button>
+                <!-- Vehicle, capacity check, map and confirm -->
+                <aside class="card builder-panel">
+                    <h2>Your route</h2>
 
-                <!-- Mensagem de erro -->
-                <span
-                    id="selectionError"
-                    class="error-message"
-                    role="alert">
-                </span>
+                    <div class="form-group">
+                        <label for="poolVehicle">Vehicle:</label>
+                        <select id="poolVehicle">
+                            <option value="">Select Vehicle</option>
+                        </select>
+                    </div>
+
+                    <p id="selectedCount">No orders selected.</p>
+
+                    <div class="capacity-row">
+                        <div class="capacity-label"><span>Weight</span><span id="weightText">0 kg</span></div>
+                        <div class="capacity-bar"><div class="capacity-fill" id="weightFill"></div></div>
+                    </div>
+
+                    <div class="capacity-row">
+                        <div class="capacity-label"><span>Volume</span><span id="volumeText">0 m³</span></div>
+                        <div class="capacity-bar"><div class="capacity-fill" id="volumeFill"></div></div>
+                    </div>
+
+                    <span id="builderError" class="error-message"></span>
+
+                    <!-- A shorter stop order, when there is one (filled by the script) -->
+                    <div class="order-suggestion" id="orderSuggestion" hidden></div>
+
+                    <button type="button" id="buildRoute" class="btn btn-primary" disabled>
+                        Create Route
+                    </button>
+
+                    <div id="map"></div>
+
+                    <div class="route-summary">
+                        <div class="route-summary-item">
+                            <strong>Distance</strong>
+                            <span id="routeDistance">—</span>
+                        </div>
+                        <div class="route-summary-item">
+                            <strong>Estimated time</strong>
+                            <span id="routeDuration">—</span>
+                        </div>
+                    </div>
+
+                    <!-- Pooled route vs. the same orders one at a time (route-map.js) -->
+                    <div class="pool-savings" id="poolSavings" hidden></div>
+                </aside>
             </div>
         </main>
     </div>
 
-    <!-- Server calls (fleet-api.js), then this page's logic -->
+    <!-- Leaflet -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Shared helpers: empty states (validation.js), server calls (fleet-api.js),
+         multi-stop map (route-map.js), then this page's logic -->
+    <script src="js/validation.js"></script>
     <script src="js/fleet-api.js"></script>
-    <script>
-        /* =====================================================
-           AVAILABLE ORDERS
-           1. Cards for the orders dispatch offered this courier (WP3),
-              each with the time left to accept it
-              (from the server: api/route_pool.php)
-           2. Select one card, then "Accept Selection"
-              (api/routes.php creates the courier's route)
-           3. One active route at a time: if the courier already
-              has one, the cards can't be selected
-           ===================================================== */
-        const orderCards = document.getElementById("orderCards");
-        const acceptButton = document.getElementById("acceptSelection");
-        const selectionError = document.getElementById("selectionError");
-        let selectedOrder = null;
-        let accepting = false;
-        let loadedAt = 0;
-
-        function createText(tag, text, className) {
-            const element = document.createElement(tag);
-            element.textContent = text;
-            if (className) {
-                element.className = className;
-            }
-            return element;
-        }
-
-        // Loads the offers again. Called on opening the page and every 10 s,
-        // so new offers from dispatch (WP3) appear without reloading.
-        async function loadOrders() {
-            if (accepting) {
-                return;
-            }
-
-            let data;
-            try {
-                data = await fetchPoolData();                     // fleet-api.js
-            } catch (error) {
-                orderCards.replaceChildren(createText("p", "Could not load the orders: " + error.message, "text-danger"));
-                acceptButton.hidden = true;
-                return;
-            }
-
-            orderCards.replaceChildren();
-            acceptButton.hidden = false;
-
-            /* 3. Already doing a route? */
-            document.getElementById("activeOrderBox").hidden = !data.has_active_route;
-            if (data.has_active_route) {
-                document.getElementById("activeOrderText").textContent =
-                    "You already have an active route. Finish or cancel it to receive new offers.";
-            }
-            acceptButton.disabled = data.has_active_route;
-
-            loadedAt = Date.now();
-
-            // The selected order may have expired or been taken
-            if (!data.orders.some(function (order) { return order.order_id === selectedOrder; })) {
-                selectedOrder = null;
-            }
-
-            if (data.orders.length === 0) {
-                orderCards.append(createText("p", data.has_active_route
-                    ? "Dispatch sends you new orders when you have no active route."
-                    : "No orders have been offered to you right now. Dispatch offers you the orders closest to your last drop-off; they appear here automatically.",
-                    "text-muted"));
-                acceptButton.hidden = true;
-                return;
-            }
-
-            /* 1. One card per available order */
-            data.orders.forEach(function (order) {
-                const card = document.createElement("article");
-                card.className = "card order-card";
-
-                const button = createText("button", "Select Order", "btn btn-outline btn-small select-order-btn");
-                button.type = "button";
-                button.dataset.order = order.order_id;
-                button.disabled = data.has_active_route;
-                button.addEventListener("click", function () {
-                    selectCard(button);
-                });
-
-                // Decline: dispatch offers the order to the next courier (WP3)
-                const decline = createText("button", "Decline", "btn btn-danger btn-small decline-order-btn");
-                decline.type = "button";
-                decline.addEventListener("click", async function () {
-                    decline.disabled = true;
-                    try {
-                        await declineOffer(order.order_id);       // fleet-api.js
-                        if (selectedOrder === order.order_id) {
-                            selectedOrder = null;
-                        }
-                        loadOrders();
-                    } catch (error) {
-                        selectionError.textContent = error.message;
-                        decline.disabled = false;
-                    }
-                });
-
-                const actions = document.createElement("div");
-                actions.className = "offer-actions";
-                actions.append(button, decline);
-
-                card.append(
-                    createText("h2", "Order #" + order.order_id),
-                    createText("h3", order.origin_address + " → " + order.dest_address),
-                    createText("p", order.delivery_type, "order-service"),
-                    createText("p", "Distance: about " + order.distance_km + " km" +
-                        (order.distance_to_pickup_km !== null
-                            ? " · pickup " + order.distance_to_pickup_km + " km from your last drop-off"
-                            : "")),
-                    createText("p", order.weight_kg + " kg · " + order.volume_m3 + " m³ · for " + order.client_name, "text-muted"),
-                    actions
-                );
-
-                if (selectedOrder === order.order_id) {
-                    selectCard(button);
-                }
-
-                // Back from RTO hold after the client paid (WP4): already
-                // weighed and reserved for this courier
-                if (order.resumed_after_rto) {
-                    actions.before(createText("p", "Client paid the extra fee: this order is reserved for you.", "reserved-note"));
-                }
-
-                // Time left to accept the offer (WP3)
-                if (order.seconds_left !== null) {
-                    const timer = createText("p", "", "offer-timer");
-                    timer.dataset.secondsLeft = order.seconds_left;
-                    actions.before(timer);
-                }
-
-                // The client's delivery notes, so the courier knows before accepting
-                if (order.notes) {
-                    actions.before(createText("p", "Notes: " + order.notes, "order-notes"));
-                }
-                orderCards.append(card);
-            });
-        }
-
-        /* 2. Select a card (only one at a time) */
-        function selectCard(button) {
-            document.querySelectorAll(".select-order-btn").forEach(function (otherButton) {
-                otherButton.classList.remove("btn-secondary");
-                otherButton.classList.add("btn-outline");
-                otherButton.textContent = "Select Order";
-                otherButton.closest(".card").classList.remove("is-selected");
-            });
-            selectedOrder = Number(button.dataset.order);
-            button.classList.remove("btn-outline");
-            button.classList.add("btn-secondary");
-            button.textContent = "Selected ✓";
-            button.closest(".card").classList.add("is-selected");
-            selectionError.textContent = "";
-        }
-
-        /* Accept: the server creates the courier's route with this order.
-           The vehicle is chosen on Active Route, when starting. */
-        acceptButton.addEventListener("click", async function () {
-            if (selectedOrder === null) {
-                selectionError.textContent = "Please select an order first.";
-                return;
-            }
-            if (accepting) {
-                return;
-            }
-
-            accepting = true;
-            acceptButton.disabled = true;
-
-            try {
-                await acceptOrderRoute(selectedOrder);            // fleet-api.js
-                window.location.href = "courier-active-route.html";
-            } catch (error) {
-                // e.g. another courier took it a moment ago
-                selectionError.textContent = error.message;
-                accepting = false;
-                acceptButton.disabled = false;
-            }
-        });
-
-        // Counts down each offer; an expired one can't be accepted
-        setInterval(function () {
-            const elapsed = Math.floor((Date.now() - loadedAt) / 1000);
-            document.querySelectorAll(".offer-timer").forEach(function (timer) {
-                const left = Number(timer.dataset.secondsLeft) - elapsed;
-                const card = timer.closest(".card");
-                const button = card.querySelector(".select-order-btn");
-
-                if (left > 0) {
-                    timer.textContent = "Offer expires in " + left + " s";
-                    return;
-                }
-
-                timer.textContent = "Offer expired";
-                button.disabled = true;
-                card.querySelector(".decline-order-btn").disabled = true;
-                if (selectedOrder === Number(button.dataset.order)) {
-                    selectedOrder = null;
-                    button.textContent = "Select Order";
-                    card.classList.remove("is-selected");
-                }
-            });
-        }, 1000);
-
-        loadOrders();
-        setInterval(loadOrders, 10000);
-    </script>
+    <script src="js/route-map.js"></script>
+    <script src="js/courier-available-orders.js"></script>
 
 <!-- Top bar (notifications + user menu), built by js/topbar.js -->
 <script src="js/topbar.js"

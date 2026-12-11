@@ -6,7 +6,7 @@
  * courier, who has until expires_at to accept it.
  *
  * DispatchService (WP3) uses it to create the offers: nearest courier,
- * 60 seconds, next courier when declined or expired.
+ * 5 minutes, next courier when declined or expired.
  * WP2 uses it so that a courier can only put on a route the orders that
  * dispatch offered to them: accepting a proposal is what creates the route
  * (RouteService::createRoute).
@@ -99,7 +99,7 @@ class DispatchProposalDAO
         $this->db->query("SELECT RELEASE_LOCK(CONCAT('cms_dispatch_', DATABASE()))");
     }
 
-    // Offers whose 60 seconds ran out without an answer
+    // Offers whose time ran out without an answer
     public function expireOverdue(): int
     {
         return $this->db->exec("

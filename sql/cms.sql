@@ -305,14 +305,14 @@ CREATE TABLE route_stop (
   CONSTRAINT fk_stop_order FOREIGN KEY (order_id) REFERENCES orders(order_id)
 ) ENGINE=InnoDB;
 
--- WP3: proposal sent to the nearest courier, who has 60 seconds to answer.
+-- WP3: proposal sent to the nearest courier, who has a limited time (5 minutes) to answer.
 CREATE TABLE dispatch_proposal (
   proposal_id   INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   order_id      INT UNSIGNED NOT NULL,
   courier_id    INT UNSIGNED NOT NULL,
   distance_km   DECIMAL(8,2),                    -- courier's last drop-off to pickup
   offered_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  expires_at    DATETIME NOT NULL,               -- offered_at + 60 seconds
+  expires_at    DATETIME NOT NULL,               -- offered_at + 5 minutes
   response      ENUM('pending','accepted','declined','expired') NOT NULL DEFAULT 'pending',
   responded_at  DATETIME,
   CONSTRAINT fk_proposal_order   FOREIGN KEY (order_id)   REFERENCES orders(order_id),

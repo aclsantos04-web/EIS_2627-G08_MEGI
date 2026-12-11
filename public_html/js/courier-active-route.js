@@ -46,7 +46,7 @@ async function loadRoute() {
     if (route === null) {
         showNoRoute(
             "No active route",
-            "Accept an order on Available Orders, or combine several orders in the Route Builder, to see it here."
+            "Accept one or more orders on Available Orders to see your route here."
         );
     } else {
         showRoute();

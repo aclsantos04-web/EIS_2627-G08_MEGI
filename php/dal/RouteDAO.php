@@ -91,6 +91,31 @@ class RouteDAO
         return $stmt->fetchColumn() !== false;
     }
 
+    // Where the courier's last delivery was (the destination of the most
+    // recently delivered stop): the courier's position for WP3, and the
+    // start of a new route. Null if they never delivered.
+    public function getLastDropOff(int $courierId): ?array
+    {
+        $sql = "
+            SELECT o.dest_lat, o.dest_long
+            FROM route_stop s
+            INNER JOIN route r
+                ON r.route_id = s.route_id
+            INNER JOIN orders o
+                ON o.order_id = s.order_id
+            WHERE r.courier_id = ?
+              AND s.delivered_at IS NOT NULL
+            ORDER BY s.delivered_at DESC
+            LIMIT 1
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$courierId]);
+        $row = $stmt->fetch();
+
+        return $row === false ? null : [(float) $row['dest_lat'], (float) $row['dest_long']];
+    }
+
 
     // The stops of a route in delivery order, with each order's details.
     // weight_kg = the real weight if the parcel was re-weighed (WP4),
@@ -205,7 +230,7 @@ class RouteDAO
 
 
     // Paid orders that are on no unfinished route: the ones a courier
-    // can take (Available Orders and the Route Builder)
+    // can take (the Available Orders page)
     public function getAvailableOrders(): array
     {
         $sql = "

@@ -72,13 +72,13 @@ WORK PACKAGES
 WP1 Payments: the client pays each order through the MockGateway API. Only
     paid orders reach couriers.
 
-WP2 Route pooling: a courier combines several offered orders into one route
-    (Route Builder). The server checks the total weight and volume against the
+WP2 Route pooling: on Available Orders a courier ticks one order, or several
+    to combine them into one route. The server checks the total weight and volume against the
     vehicle; Leaflet draws the multi-stop road route from OSRM.
 
 WP3 Dispatch: every paid order is offered to the nearest free courier (from
     their last drop-off) who has a valid vehicle able to carry it. The courier
-    has 60 seconds to accept or decline; otherwise the next nearest courier
+    has 5 minutes to accept or decline; otherwise the next nearest courier
     gets it. The queue runs on each request to the server (no cron needed).
 
 WP4 Re-weighing: the courier enters the real weight at pickup. If it is above
@@ -94,8 +94,9 @@ A FLOW TO TRY
 1. diogo.silva > Active Route: confirm both pickups (any weight up to the
    declared one), then Register Proof of Delivery for each order.
 2. The route is finished, so dispatch now offers Diogo the paid orders nearest
-   to his last drop-off: Available Orders shows them with a 60-second
-   countdown (Accept / Decline). Route Builder combines several into one route.
+   to his last drop-off: Available Orders shows them with a 5-minute
+   countdown. Decline one, or tick one or more, choose a vehicle and accept
+   them as one route.
 3. marta.ferreira > New Order, pay it, and it joins the dispatch queue.
 4. rita.almeida > Document Alerts: validate Pedro's new insurance; Pedro can
    then receive offers too.
