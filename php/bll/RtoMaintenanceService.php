@@ -11,28 +11,26 @@
 require_once __DIR__ . '/../dal/Database.php';
 require_once __DIR__ . '/PaymentService.php';
 require_once __DIR__ . '/RtoService.php';
+require_once __DIR__ . '/../dal/RtoDAO.php';
 
 class RtoMaintenanceService
 {
     private PDO $db;
     private RtoService $rtoService;
+    private RtoDAO $rtoDAO;
 
     public function __construct()
     {
         $this->db = Database::getConnection();
         $this->rtoService = new RtoService();
+        $this->rtoDAO = new RtoDAO();
     }
 
     // Executa a manutenção das encomendas RTO
     public function run(): void
     {
         // Evita executar a manutenção simultaneamente em vários pedidos
-        $lockName = 'cms_rto_maintenance_' . $this->db->query("SELECT DATABASE()")->fetchColumn();
-
-        $stmt = $this->db->prepare("SELECT GET_LOCK(?, 0)");
-        $stmt->execute([$lockName]);
-
-        if ((int) $stmt->fetchColumn() !== 1) {
+        if (!$this->rtoDAO->lockMaintenance()) {
             return;
         }
 
@@ -46,28 +44,15 @@ class RtoMaintenanceService
 
         } finally {
 
-            $stmt = $this->db->prepare("SELECT RELEASE_LOCK(?)");
-            $stmt->execute([$lockName]);
+            $this->rtoDAO->unlockMaintenance();
         }
     }
 
     // Consulta o estado dos pagamentos pendentes no MockGateway
     private function reconcilePendingPayments(): void
     {
-        $sql = "
-            SELECT p.payment_id, o.client_id
-            FROM payment p
-            INNER JOIN orders o
-                ON o.order_id = p.order_id
-            WHERE o.status = 'rto_hold'
-              AND o.rto_payment_deadline <= CURRENT_TIMESTAMP
-              AND p.purpose = 'rto_adjustment'
-              AND p.status = 'pending'
-              AND p.gateway_reference IS NOT NULL
-            ORDER BY p.payment_id
-        ";
-
-        $payments = $this->db->query($sql)->fetchAll();
+        // Pagamentos RTO pendentes cujo prazo já terminou (consulta no RtoDAO)
+        $payments = $this->rtoDAO->getOverduePendingPayments();
 
         if (empty($payments)) {
             return;

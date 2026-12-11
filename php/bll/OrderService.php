@@ -88,6 +88,19 @@ class OrderService
 
         $distanceKm = round($distanceKm, 2);
 
+        // The road distance comes from the browser (OSRM), so check it
+        // against the straight line between the two points: a road can't be
+        // shorter than that, and is rarely more than ~3 times longer.
+        // Prevents paying for 0.1 km on a Porto -> Lisbon order.
+        $straightKm = $this->straightLineKm($originLat, $originLong, $destLat, $destLong);
+
+        if ($distanceKm < $straightKm * 0.95 || $distanceKm > $straightKm * 3 + 20) {
+            throw new InvalidArgumentException(
+                'The delivery distance does not match the origin and destination. Please choose the locations again.',
+                422
+            );
+        }
+
 
         // ---------- Tipo de entrega ----------
 
@@ -275,5 +288,16 @@ class OrderService
         $order['products'] = $this->orderDAO->getOrderProducts($orderId);
 
         return $order;
+    }
+
+    // Straight-line (great-circle) distance between two GPS points, in km
+    private function straightLineKm(float $lat1, float $long1, float $lat2, float $long2): float
+    {
+        $dLat = deg2rad($lat2 - $lat1);
+        $dLong = deg2rad($long2 - $long1);
+        $a = sin($dLat / 2) ** 2 +
+            cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($dLong / 2) ** 2;
+
+        return 2 * 6371.0 * asin(min(1.0, sqrt($a)));
     }
 }

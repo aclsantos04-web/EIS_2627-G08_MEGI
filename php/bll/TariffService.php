@@ -137,9 +137,7 @@ class TariffService
             }
 
             // Use the database timestamp
-            $now = $this->db
-                ->query('SELECT CURRENT_TIMESTAMP')
-                ->fetchColumn();
+            $now = $this->tariffDAO->now();
 
             // Archive the previous tariff
             $closed = $this->tariffDAO->closeTariff(

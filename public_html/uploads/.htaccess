@@ -1,0 +1,6 @@
+# Uploaded files (vehicle documents, proofs of delivery) are only images and
+# PDFs. Never run a script from this folder, even if one got here.
+<FilesMatch "\.(php|phtml|phar|pl|py|cgi|sh)$">
+    Require all denied
+</FilesMatch>
+Options -Indexes

@@ -11,8 +11,9 @@
    3. Bottom: one card per order (same number as its map pins)
 
    Rules shown here (and checked again by the server):
-   - the parcel is weighed only when it is picked up, i.e. after
-     the route has started
+   - the parcel is weighed when it is picked up: before starting the
+     route ("Weigh at pickup" on the order card, order Initiated) or
+     during it (Next stop card, order In Progress), as WP4 asks
    - stops can be reordered only before the route starts
    - an order on RTO hold (too heavy) is set aside: it stays linked
      to this courier, but the rest of the route goes on and the route
@@ -306,7 +307,7 @@ function showNextStop(points) {
         box.append(
             el("div", "next-kind", "Ready to start"),
             el("p", "next-address",
-                "Choose a vehicle and press Start Route. You weigh each parcel when you pick it up.")
+                "Choose a vehicle and press Start Route. Weigh each parcel when you pick it up (you can already do it here if you have collected it).")
         );
         return;
     }
@@ -354,10 +355,11 @@ function createPickupForm(stop) {
 
     const group = el("div", "form-group");
     const label = el("label", "", "Actual weight (kg)");
-    label.htmlFor = "actualWeight";
+    label.htmlFor = "actualWeight-" + stop.order_id;
 
     const input = document.createElement("input");
-    input.id = "actualWeight";
+    input.id = "actualWeight-" + stop.order_id;
+    input.className = "actual-weight";
     input.type = "number";
     input.min = "0.001";
     input.max = "9999999.999";
@@ -475,6 +477,18 @@ function renderOrders() {
             const box = el("div", "rto-box");
             renderRtoPayment(stop, box);
             card.append(box);
+        }
+
+        // Before starting, the courier may already weigh a parcel they
+        // collected (WP4 allows weighing while the order is Initiated)
+        if (!isStarted() && !stop.picked_up && stop.order_status === "initiated") {
+            const weighButton = el("button", "btn btn-outline btn-small", "Weigh at pickup");
+            weighButton.type = "button";
+            weighButton.setAttribute("aria-label", "Weigh order #" + stop.order_id + " at pickup");
+            weighButton.addEventListener("click", function () {
+                weighButton.replaceWith(createPickupForm(stop));
+            });
+            card.append(weighButton);
         }
 
         // Before starting, the order of the stops can be changed

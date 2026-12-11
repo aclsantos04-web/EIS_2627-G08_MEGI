@@ -5,10 +5,11 @@
  * Reads and answers dispatch proposals (WP3): an order offered to one
  * courier, who has until expires_at to accept it.
  *
+ * DispatchService (WP3) uses it to create the offers: nearest courier,
+ * 60 seconds, next courier when declined or expired.
  * WP2 uses it so that a courier can only put on a route the orders that
  * dispatch offered to them: accepting a proposal is what creates the route
- * (RouteService::createRoute). Creating the proposals (nearest courier,
- * 60 seconds, next courier when declined/expired) is WP3's job.
+ * (RouteService::createRoute).
  */
 
 require_once __DIR__ . '/Database.php';
@@ -78,6 +79,185 @@ class DispatchProposalDAO
         $stmt->execute([$courierId]);
 
         return $stmt->fetchAll();
+    }
+
+
+    /* ---------- Dispatch queue (WP3) ---------- */
+
+    // Locks the dispatch queue so only one request hands out offers at a time.
+    // Returns false if another request is already doing it.
+    public function lockQueue(): bool
+    {
+        $stmt = $this->db->prepare("SELECT GET_LOCK(CONCAT('cms_dispatch_', DATABASE()), 0)");
+        $stmt->execute();
+
+        return (int) $stmt->fetchColumn() === 1;
+    }
+
+    public function unlockQueue(): void
+    {
+        $this->db->query("SELECT RELEASE_LOCK(CONCAT('cms_dispatch_', DATABASE()))");
+    }
+
+    // Offers whose 60 seconds ran out without an answer
+    public function expireOverdue(): int
+    {
+        return $this->db->exec("
+            UPDATE dispatch_proposal
+            SET response = 'expired'
+            WHERE response = 'pending'
+              AND expires_at <= NOW()
+        ");
+    }
+
+    // Paid orders that nobody is looking at: not on an unfinished route and
+    // without an open offer. Oldest payment first.
+    public function getOrdersToDispatch(): array
+    {
+        $sql = "
+            SELECT
+                o.order_id,
+                o.origin_lat,
+                o.origin_long,
+                COALESCE(o.real_weight_kg, o.declared_weight_kg) AS weight_kg,
+                o.declared_volume_m3 AS volume_m3
+            FROM orders o
+            WHERE o.status = 'paid'
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM dispatch_proposal p
+                  WHERE p.order_id = o.order_id
+                    AND p.response = 'pending'
+                    AND p.expires_at > NOW()
+              )
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM route_stop s
+                  INNER JOIN route r
+                      ON r.route_id = s.route_id
+                  WHERE s.order_id = o.order_id
+                    AND r.status IN ('initiated', 'in_progress')
+              )
+            ORDER BY o.paid_at, o.order_id
+        ";
+
+        return $this->db->query($sql)->fetchAll();
+    }
+
+    // Couriers who could take an order now: active account, no unfinished
+    // route, and an approved vehicle with valid insurance and inspection.
+    // last_lat / last_long = where they made their last drop-off (NULL if
+    // they never delivered). max_weight_kg / max_vol_m3 = their biggest
+    // usable vehicle. open_offers = offers they have not answered yet.
+    public function getAvailableCouriers(): array
+    {
+        $sql = "
+            SELECT
+                u.user_id AS courier_id,
+                MAX(v.max_weight_kg) AS max_weight_kg,
+                MAX(v.max_vol_m3) AS max_vol_m3,
+                (
+                    SELECT o.dest_lat
+                    FROM route_stop s
+                    INNER JOIN route r ON r.route_id = s.route_id
+                    INNER JOIN orders o ON o.order_id = s.order_id
+                    WHERE r.courier_id = u.user_id
+                      AND s.delivered_at IS NOT NULL
+                    ORDER BY s.delivered_at DESC
+                    LIMIT 1
+                ) AS last_lat,
+                (
+                    SELECT o.dest_long
+                    FROM route_stop s
+                    INNER JOIN route r ON r.route_id = s.route_id
+                    INNER JOIN orders o ON o.order_id = s.order_id
+                    WHERE r.courier_id = u.user_id
+                      AND s.delivered_at IS NOT NULL
+                    ORDER BY s.delivered_at DESC
+                    LIMIT 1
+                ) AS last_long,
+                (
+                    SELECT COUNT(*)
+                    FROM dispatch_proposal p
+                    WHERE p.courier_id = u.user_id
+                      AND p.response = 'pending'
+                      AND p.expires_at > NOW()
+                ) AS open_offers
+            FROM `user` u
+            INNER JOIN vehicle v
+                ON v.courier_id = u.user_id
+               AND v.approval_status = 'approved'
+            WHERE u.role = 'courier'
+              AND u.account_status = 'active'
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM route r
+                  WHERE r.courier_id = u.user_id
+                    AND r.status IN ('initiated', 'in_progress')
+              )
+              AND EXISTS (
+                  SELECT 1
+                  FROM vehicle_document d
+                  WHERE d.vehicle_id = v.vehicle_id
+                    AND d.doc_type = 'insurance'
+                    AND d.review_status = 'validated'
+                    AND d.expiry_date >= CURDATE()
+              )
+              AND EXISTS (
+                  SELECT 1
+                  FROM vehicle_document d
+                  WHERE d.vehicle_id = v.vehicle_id
+                    AND d.doc_type = 'inspection'
+                    AND d.review_status = 'validated'
+                    AND d.expiry_date >= CURDATE()
+              )
+            GROUP BY u.user_id
+        ";
+
+        return $this->db->query($sql)->fetchAll();
+    }
+
+    // Couriers who declined or let this order expire in the last minutes:
+    // the order goes to someone else first
+    public function getRecentRefusals(int $orderId, int $minutes): array
+    {
+        $stmt = $this->db->prepare("
+            SELECT DISTINCT courier_id
+            FROM dispatch_proposal
+            WHERE order_id = ?
+              AND response IN ('declined', 'expired')
+              AND COALESCE(responded_at, expires_at) >= NOW() - INTERVAL ? MINUTE
+        ");
+        $stmt->execute([$orderId, $minutes]);
+
+        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    // Offers one order to one courier for some seconds
+    public function createOffer(int $orderId, int $courierId, ?float $distanceKm, int $seconds): void
+    {
+        $stmt = $this->db->prepare("
+            INSERT INTO dispatch_proposal (order_id, courier_id, distance_km, offered_at, expires_at, response)
+            VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL ? SECOND, 'pending')
+        ");
+        $stmt->execute([$orderId, $courierId, $distanceKm === null ? null : round($distanceKm, 2), $seconds]);
+    }
+
+    // The courier says no to an offer (use inside a transaction)
+    public function decline(int $courierId, int $orderId): bool
+    {
+        $stmt = $this->db->prepare("
+            UPDATE dispatch_proposal
+            SET response = 'declined',
+                responded_at = CURRENT_TIMESTAMP
+            WHERE courier_id = ?
+              AND order_id = ?
+              AND response = 'pending'
+              AND expires_at > NOW()
+        ");
+        $stmt->execute([$courierId, $orderId]);
+
+        return $stmt->rowCount() > 0;
     }
 
 

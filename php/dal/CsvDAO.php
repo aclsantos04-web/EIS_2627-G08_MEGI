@@ -264,10 +264,12 @@ class CsvDAO
             SELECT user_id
             FROM `user`
             WHERE role = 'courier'
-              AND (username = :ident OR email = :ident OR CAST(user_id AS CHAR) = :ident)
+              AND (username = :ident1 OR email = :ident2 OR CAST(user_id AS CHAR) = :ident3)
             LIMIT 1
         ");
-        $stmt->execute([':ident' => $identifier]);
+        // Each placeholder used once: real prepared statements (no emulation)
+        // do not accept the same named placeholder twice
+        $stmt->execute([':ident1' => $identifier, ':ident2' => $identifier, ':ident3' => $identifier]);
         $id = $stmt->fetchColumn();
 
         return $id !== false ? (int) $id : null;
@@ -279,10 +281,12 @@ class CsvDAO
             SELECT user_id
             FROM `user`
             WHERE role = 'client'
-              AND (username = :ident OR email = :ident OR CAST(user_id AS CHAR) = :ident)
+              AND (username = :ident1 OR email = :ident2 OR CAST(user_id AS CHAR) = :ident3)
             LIMIT 1
         ");
-        $stmt->execute([':ident' => $identifier]);
+        // Each placeholder used once: real prepared statements (no emulation)
+        // do not accept the same named placeholder twice
+        $stmt->execute([':ident1' => $identifier, ':ident2' => $identifier, ':ident3' => $identifier]);
         $id = $stmt->fetchColumn();
 
         return $id !== false ? (int) $id : null;
@@ -293,11 +297,11 @@ class CsvDAO
         $stmt = $this->db->prepare("
             SELECT type_id, type_name, max_weight_kg, max_vol_m3
             FROM vehicle_type
-            WHERE LOWER(type_name) = LOWER(:ident)
-               OR CAST(type_id AS CHAR) = :ident
+            WHERE LOWER(type_name) = LOWER(:ident1)
+               OR CAST(type_id AS CHAR) = :ident2
             LIMIT 1
         ");
-        $stmt->execute([':ident' => $identifier]);
+        $stmt->execute([':ident1' => $identifier, ':ident2' => $identifier]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return $row ?: null;
@@ -392,11 +396,11 @@ class CsvDAO
         $stmt = $this->db->prepare("
             SELECT dtype_id, name, price_multiplier
             FROM delivery_type
-            WHERE LOWER(name) = LOWER(:ident)
-               OR CAST(dtype_id AS CHAR) = :ident
+            WHERE LOWER(name) = LOWER(:ident1)
+               OR CAST(dtype_id AS CHAR) = :ident2
             LIMIT 1
         ");
-        $stmt->execute([':ident' => $identifier]);
+        $stmt->execute([':ident1' => $identifier, ':ident2' => $identifier]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return $row ?: null;
@@ -424,6 +428,14 @@ class CsvDAO
         ")->fetch(PDO::FETCH_ASSOC);
 
         return $fallback ?: null;
+    }
+
+    public function orderExists(int $orderId): bool
+    {
+        $stmt = $this->db->prepare("SELECT 1 FROM orders WHERE order_id = ?");
+        $stmt->execute([$orderId]);
+
+        return $stmt->fetchColumn() !== false;
     }
 
     public function insertOrder(array $data): string

@@ -19,6 +19,42 @@ class RtoDAO
         $this->db = Database::getConnection();
     }
 
+    /* ---------- Manutenção automática (RtoMaintenanceService) ---------- */
+
+    // Bloqueio para que só um pedido de cada vez faça a manutenção
+    public function lockMaintenance(): bool
+    {
+        $stmt = $this->db->prepare("SELECT GET_LOCK(CONCAT('cms_rto_maintenance_', DATABASE()), 0)");
+        $stmt->execute();
+
+        return (int) $stmt->fetchColumn() === 1;
+    }
+
+    public function unlockMaintenance(): void
+    {
+        $this->db->query("SELECT RELEASE_LOCK(CONCAT('cms_rto_maintenance_', DATABASE()))");
+    }
+
+    // Pagamentos do encargo RTO ainda pendentes, de encomendas cujo prazo terminou
+    public function getOverduePendingPayments(): array
+    {
+        $sql = "
+            SELECT p.payment_id, o.client_id
+            FROM payment p
+            INNER JOIN orders o
+                ON o.order_id = p.order_id
+            WHERE o.status = 'rto_hold'
+              AND o.rto_payment_deadline <= CURRENT_TIMESTAMP
+              AND p.purpose = 'rto_adjustment'
+              AND p.status = 'pending'
+              AND p.gateway_reference IS NOT NULL
+            ORDER BY p.payment_id
+        ";
+
+        return $this->db->query($sql)->fetchAll();
+    }
+
+
     // Retoma a entrega de uma encomenda que se encontra em RTO Hold
     public function resolveHold(int $orderId, string $newStatus): bool
     {

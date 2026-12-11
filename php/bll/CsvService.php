@@ -373,6 +373,11 @@ class CsvService
             throw new InvalidArgumentException("Missing required columns (client_username, origin_address, dest_address).");
         }
 
+        // Re-importing an exported file must not duplicate its orders
+        if (($row['order_id'] ?? '') !== '' && $this->csvDAO->orderExists((int) $row['order_id'])) {
+            throw new InvalidArgumentException("Order #{$row['order_id']} already exists.");
+        }
+
         $clientId = $this->csvDAO->findClientId($clientIdent);
         if ($clientId === null) {
             throw new InvalidArgumentException("Client '{$clientIdent}' not found.");
@@ -388,10 +393,21 @@ class CsvService
             throw new InvalidArgumentException("No active tariff found in database.");
         }
 
-        $originLat  = ($row['origin_lat'] ?? '') !== '' ? (float) $row['origin_lat'] : 41.157900;
-        $originLong = ($row['origin_long'] ?? '') !== '' ? (float) $row['origin_long'] : -8.629100;
-        $destLat    = ($row['dest_lat'] ?? '') !== '' ? (float) $row['dest_lat'] : 38.722300;
-        $destLong   = ($row['dest_long'] ?? '') !== '' ? (float) $row['dest_long'] : -9.139300;
+        // GPS coordinates are required (Leaflet map and WP3 dispatch use them)
+        foreach (['origin_lat', 'origin_long', 'dest_lat', 'dest_long'] as $column) {
+            if (!is_numeric($row[$column] ?? '')) {
+                throw new InvalidArgumentException("Missing or invalid {$column}.");
+            }
+        }
+
+        $originLat  = (float) $row['origin_lat'];
+        $originLong = (float) $row['origin_long'];
+        $destLat    = (float) $row['dest_lat'];
+        $destLong   = (float) $row['dest_long'];
+
+        if (abs($originLat) > 90 || abs($destLat) > 90 || abs($originLong) > 180 || abs($destLong) > 180) {
+            throw new InvalidArgumentException("Coordinates out of range.");
+        }
 
         $distanceKm = (float) ($row['distance_km'] ?? 0);
         $weightKg   = (float) ($row['declared_weight_kg'] ?? 0);
@@ -412,10 +428,15 @@ class CsvService
             $price = round($rawPrice * (float) $deliveryType['price_multiplier'], 2);
         }
 
+        // Only orders that are not yet on a route can be imported: an order
+        // In Progress or Completed needs a route, a courier and a proof of
+        // delivery, which a CSV line can't provide
         $status = strtolower($row['status'] ?? 'paid');
-        $allowedStatuses = ['pending_payment', 'paid', 'initiated', 'in_progress', 'rto_hold', 'completed', 'returned', 'cancelled'];
+        $allowedStatuses = ['pending_payment', 'paid', 'cancelled'];
         if (!in_array($status, $allowedStatuses, true)) {
-            throw new InvalidArgumentException("Invalid order status '{$status}'.");
+            throw new InvalidArgumentException(
+                "Status '{$status}' can't be imported: use pending_payment, paid or cancelled."
+            );
         }
 
         $notes = ($row['notes'] ?? '') !== '' ? $row['notes'] : null;

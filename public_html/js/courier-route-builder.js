@@ -62,11 +62,24 @@ async function loadBuilder() {
         return;
     }
 
+    document.getElementById("builderNotice").hidden = true;
+    document.getElementById("builderLayout").hidden = false;
+
+    const chosenVehicle = vehicleSelect.value;
     renderVehicles();
+    vehicleSelect.value = chosenVehicle;
     renderOrders();
     updateSummary();
     tickOffers();
 }
+
+// New offers from dispatch (WP3) arrive while the page is open: reload
+// the list every 10 s, but never while the courier is choosing orders
+setInterval(function () {
+    if (!busy && selectedIds.length === 0) {
+        loadBuilder();
+    }
+}, 10000);
 
 // Replaces the builder with a message (validation.js)
 function showNotice(title, text, button) {

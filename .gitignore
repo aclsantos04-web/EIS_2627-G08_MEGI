@@ -12,3 +12,16 @@ php/bll/profile_photos/
 
 # macOS Finder files
 .DS_Store
+
+# Files uploaded while testing (proofs of delivery, vehicle documents).
+# Only the sample files used by sql/seed.sql are kept in Git.
+public_html/uploads/pod/*
+!public_html/uploads/pod/.gitkeep
+!public_html/uploads/pod/order[0-9].png
+!public_html/uploads/pod/order[0-9].jpg
+public_html/uploads/documents/*
+!public_html/uploads/documents/.gitkeep
+!public_html/uploads/documents/vehicle[0-9]_insurance_[0-9].pdf
+!public_html/uploads/documents/vehicle[0-9]_insurance_[0-9][0-9].pdf
+!public_html/uploads/documents/vehicle[0-9]_inspection_[0-9].pdf
+!public_html/uploads/documents/vehicle[0-9]_inspection_[0-9][0-9].pdf

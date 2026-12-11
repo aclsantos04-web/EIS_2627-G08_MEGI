@@ -17,6 +17,12 @@ class TariffDAO
     }
 
     // Retrieves the currently active tariff
+    // The database's current date and time (same clock as every other row)
+    public function now(): string
+    {
+        return (string) $this->db->query('SELECT CURRENT_TIMESTAMP')->fetchColumn();
+    }
+
     public function getCurrent(): ?array
     {
         $sql = "

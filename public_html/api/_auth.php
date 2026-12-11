@@ -9,6 +9,7 @@
 require_once __DIR__ . '/_json.php';
 require_once __DIR__ . '/../../php/bll/AuthService.php';
 require_once __DIR__ . '/../../php/bll/RtoMaintenanceService.php';
+require_once __DIR__ . '/../../php/bll/DispatchService.php';
 
 class AuthSession
 {
@@ -59,6 +60,20 @@ class AuthSession
             // Keep session information synchronized
             $_SESSION['username'] = $user['username'];
             $_SESSION['role'] = $user['role'];
+
+            // Keep the dispatch queue moving (WP3): expire unanswered offers
+            // and offer waiting orders to the nearest courier. At most once
+            // every few seconds per session, as XAMPP has no scheduled jobs.
+            if (time() - ($_SESSION['last_dispatch'] ?? 0) >= 5) {
+
+                $_SESSION['last_dispatch'] = time();
+
+                try {
+                    (new DispatchService())->run();
+                } catch (Throwable $e) {
+                    error_log('Dispatch failed: ' . $e->getMessage());
+                }
+            }
 
             // Periodically check expired RTO orders (WP4)
             if (time() - ($_SESSION['last_rto_maintenance'] ?? 0) >= 60) {

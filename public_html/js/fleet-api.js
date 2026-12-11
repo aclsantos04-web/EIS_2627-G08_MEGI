@@ -152,6 +152,11 @@ function fetchActiveRoute() {
     return fleetRequest("api/routes.php");
 }
 
+// Decline an order dispatch offered: it goes to the next nearest courier (WP3)
+function declineOffer(orderId) {
+    return routeAction({ action: "decline", order_id: orderId });
+}
+
 // The courier's orders on RTO hold from routes that already ended (WP4)
 function fetchHeldOrders() {
     return fleetRequest("api/routes.php?view=on_hold");

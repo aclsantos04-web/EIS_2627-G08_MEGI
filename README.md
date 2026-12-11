@@ -2,86 +2,101 @@ CMS - COURIER MANAGEMENT SYSTEM
 ===============================
 
 Enterprise Information Systems, Team G08
-Master in Industrial Engineering and Management (FEUP), 2026/27
+Master in Industrial Engineering and Management (M.EGI), FEUP, 2026/27
 
-Sprint 1: a static, navigable frontend prototype built with HTML5, CSS3 and JavaScript.
-
-Live website: https://aclsantos04-web.github.io/EIS_2627-G08_MEGI/
-
-
-HOW TO EXPLORE IT
------------------
-
-1. Open the website, or open public_html/index.html (it opens the home page).
-
-2. Evaluation Index: the light-blue strip at the top of every public page ("Evaluating this project?") opens a page with a link to every page of the site, grouped by role.
-
-3. Demo accounts: on the Login page, click one of the four role cards, or log in with one of these usernames and any password:
-
-- Client: marta.ferreira (opens My Orders)
-- Courier: diogo.silva (opens Available Orders)
-- Staff: rita.almeida (opens Courier Approvals)
-- Admin: admin (opens the Dashboard)
+Sprint 2: a dynamic web application with a MySQL database and object-oriented
+PHP, built on the Sprint 1 pages.
 
 
-A COMPLETE FLOW TO TRY
+ARCHITECTURE (3 TIERS)
 ----------------------
 
-1. Client: New Order. Add products, choose the origin and destination on the map, choose a delivery service (Standard, Express or Same Day) and submit. The order appears in My Orders as Initiated.
+    public_html/            Presentation: HTML, CSS and JavaScript (Leaflet maps)
+    public_html/api/        REST endpoints: check the session/role, read the request,
+                            call a service and reply in JSON
+    php/bll/                Business logic: one service per area (rules, transactions)
+    php/dal/                Data access: one DAO per area, PDO prepared statements only
+    sql/cms.sql             Database schema (tables, keys, constraints)
+    sql/seed.sql            Sample data for the demonstration
 
-2. Courier: Available Orders. Select that order and accept it. On Active Route, choose a valid vehicle, then Start Delivery, then Complete Delivery. Sign (or take a photo) and confirm.
-
-3. Client: My Orders. The order is now Completed. Click View, then See Proof of Delivery.
-
-4. Register as a Courier. The account waits for approval. Log in as Staff and approve it in Courier Approvals; the courier can now log in. Staff accounts are approved by the Admin in Staff Approvals.
-
-5. Your own account. Register as a Client (for example "Ana Santos") and log in with that username or email. Every page now shows that account: its name in the top bar, its profile (name, email, phone, NIF, member since), and its own My Orders and My Products, which start empty. Orders placed on New Order are saved under that client, and a client cannot open another client's order. A registered Courier (once approved) also starts with no vehicles: the vehicles they add are their own, Staff see them under that courier's name, and the orders they accept and complete appear only in their own lists. Log out (or open the Login page) to end the session.
-
-The logged-in user is kept in the browser (js/session.js). A page opened directly, without logging in (for example from the Evaluation Index), shows the demo user of that role. Passwords are not checked, because Sprint 1 has no server to store them.
-
-All pages share the same sample data (js/accounts.js, js/orders.js and js/vehicles.js). Changes are kept in the browser (localStorage). To go back to the original sample data, open the browser console (F12) and type resetDemo()
+The browser never touches the database. Every page calls an endpoint in
+public_html/api, which calls a service in php/bll, which calls a DAO in php/dal.
 
 
-REQUIREMENTS COVERED
---------------------
+INSTALLING (XAMPP, macOS or Windows)
+------------------------------------
 
-- Pages: Home, Login and Register, the Client, Courier, Staff and Admin panels and the Team page, plus Delivery Services, Contact, FAQs, Apply as Courier and a Profile page for every role.
+1. Put the project inside XAMPP's htdocs folder as "cms" (or create a link:
+   ln -s ~/NetBeansProjects/SIEProject /Applications/XAMPP/xamppfiles/htdocs/cms).
+   The php folder must stay readable by Apache.
 
-- Map (Leaflet.js and OpenStreetMap): markers from GPS coordinates and a route line on New Order, Order Details and Active Route.
+2. Start Apache and MySQL in the XAMPP manager.
 
-- JavaScript validation: every form blocks empty required fields and shows an error message under each field. There are also checks for coordinates, email, phone, NIF, dates, files and duplicate license plates.
+3. In phpMyAdmin (http://localhost/phpmyadmin), Import sql/cms.sql and then
+   sql/seed.sql. cms.sql creates the "cms" database; seed.sql fills it.
+   Importing both again resets all the data.
 
-- Business rules:
-  - orders move in order: Initiated, In Progress, then Completed or Cancelled
-  - a courier has one active order at a time, and a cancelled order goes back to the list
-  - a vehicle needs valid insurance and inspection to be chosen for an order
-  - document alerts start 3 days before a document expires
-  - a new certificate only counts after Staff validate it
-  - Staff approve couriers and vehicles, and the Admin approves staff
+4. Database settings: the defaults are user "root", no password, database "cms"
+   on localhost. If yours differ, create php/dal/config.local.php (see the
+   comments in php/dal/Database.php). This file is not in Git.
 
+5. Payments (WP1): copy php/bll/payment.config.example.php to
+   php/bll/payment.config.local.php and fill in the MockGateway sandbox
+   credentials. This file is not in Git.
 
-PROJECT STRUCTURE
------------------
+6. Open http://localhost/cms/public_html/
 
-- public_html: one HTML file per page
-- public_html/css/style.css: shared design (layout, sidebar, cards, buttons, top bar)
-- public_html/css: page-specific styles (public-header, cms-footer, faq, client, courier, staff and others)
-- public_html/js: shared logic (validation, accounts, orders, vehicles, topbar, map) and one script per page
-- public_html/images: logos, photos and icons
-
-Libraries (loaded from the internet): Leaflet 1.9.4, Chart.js 4.4.1, Tabler Icons 3.19.0 and Google Fonts (Inter and Poppins).
+cms.sql is the official database script. php/dal/DatabaseMigration.php only
+adds the WP4 columns to databases created with an older cms.sql; on a fresh
+install it finds nothing to change.
 
 
-TEAM G08
---------
+DEMO ACCOUNTS (password: demo123)
+---------------------------------
 
-- Sofia Monteiro, up202502534, CEO
-- Ana Santos, up202206735, COO
-- António Ribeiro, up202208824, CFO
-- Lara Rego, up202503296, CMO
+- Admin:   admin
+- Staff:   rita.almeida
+- Courier: diogo.silva (route in progress), ana.martins (route not started),
+           pedro.sousa (an order set aside on RTO hold; insurance renewal waiting
+           for Staff)
+- Client:  marta.ferreira, joana.reis, rui.carvalho (an order on RTO hold)
+
+Pending accounts: tiago.lopes (courier) waits for Staff, joao.costa (staff)
+waits for the Admin.
 
 
-NEXT: SPRINT 2
---------------
+WORK PACKAGES
+-------------
 
-Sprint 2 will replace the browser storage with a database that follows our ER model (USER, VEHICLE, VEHICLE_TYPE, PRODUCT, ORDER and ROUTE).
+WP1 Payments: the client pays each order through the MockGateway API. Only
+    paid orders reach couriers.
+
+WP2 Route pooling: a courier combines several offered orders into one route
+    (Route Builder). The server checks the total weight and volume against the
+    vehicle; Leaflet draws the multi-stop road route from OSRM.
+
+WP3 Dispatch: every paid order is offered to the nearest free courier (from
+    their last drop-off) who has a valid vehicle able to carry it. The courier
+    has 60 seconds to accept or decline; otherwise the next nearest courier
+    gets it. The queue runs on each request to the server (no cron needed).
+
+WP4 Re-weighing: the courier enters the real weight at pickup. If it is above
+    the declared weight, the price is recalculated and the order is set aside
+    on Return to Origin hold until the client pays the difference plus the
+    distance adjustment, before a deadline set by the Admin. Unpaid orders
+    expire with no refund.
+
+
+A FLOW TO TRY
+-------------
+
+1. diogo.silva > Active Route: confirm both pickups (any weight up to the
+   declared one), then Register Proof of Delivery for each order.
+2. The route is finished, so dispatch now offers Diogo the paid orders nearest
+   to his last drop-off: Available Orders shows them with a 60-second
+   countdown (Accept / Decline). Route Builder combines several into one route.
+3. marta.ferreira > New Order, pay it, and it joins the dispatch queue.
+4. rita.almeida > Document Alerts: validate Pedro's new insurance; Pedro can
+   then receive offers too.
+5. Weigh a parcel above its declared weight to see the RTO hold, the client's
+   payment screen and the courier's "Set aside" list.

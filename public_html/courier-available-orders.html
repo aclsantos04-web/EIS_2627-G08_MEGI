@@ -13,6 +13,8 @@
     <script src="js/session.js"></script>
     <style>
         .offer-timer, .reserved-note { color: #B26A00; font-weight: 600; }
+        .offer-actions { display: flex; gap: 8px; }
+        .offer-actions .btn { flex: 1; }
     </style>
 </head>
 
@@ -49,7 +51,7 @@
                 <h1>Available Orders</h1>
             </div>
 
-            <p class="page-intro">Orders dispatch offered you, closest first. Accept one before its offer expires to start the route, or combine several in the Route Builder.</p>
+            <p class="page-intro">Dispatch offers you the orders closest to your last drop-off. You have 60 seconds to accept or decline each one; declined or expired offers go to the next courier. You can also combine several offers in the Route Builder.</p>
 
             <!-- Shown when the courier already has a route
                  ("single active task" rule, checked by the server) -->
@@ -109,28 +111,45 @@
             return element;
         }
 
+        // Loads the offers again. Called on opening the page and every 10 s,
+        // so new offers from dispatch (WP3) appear without reloading.
         async function loadOrders() {
+            if (accepting) {
+                return;
+            }
+
             let data;
             try {
                 data = await fetchPoolData();                     // fleet-api.js
             } catch (error) {
-                orderCards.append(createText("p", "Could not load the orders: " + error.message, "text-danger"));
+                orderCards.replaceChildren(createText("p", "Could not load the orders: " + error.message, "text-danger"));
                 acceptButton.hidden = true;
                 return;
             }
 
+            orderCards.replaceChildren();
+            acceptButton.hidden = false;
+
             /* 3. Already doing a route? */
+            document.getElementById("activeOrderBox").hidden = !data.has_active_route;
             if (data.has_active_route) {
                 document.getElementById("activeOrderText").textContent =
-                    "You already have an active route. Finish or cancel it before accepting another order.";
-                document.getElementById("activeOrderBox").hidden = false;
-                acceptButton.disabled = true;
+                    "You already have an active route. Finish or cancel it to receive new offers.";
             }
+            acceptButton.disabled = data.has_active_route;
 
             loadedAt = Date.now();
 
+            // The selected order may have expired or been taken
+            if (!data.orders.some(function (order) { return order.order_id === selectedOrder; })) {
+                selectedOrder = null;
+            }
+
             if (data.orders.length === 0) {
-                orderCards.append(createText("p", "No orders have been offered to you right now. New offers appear here.", "text-muted"));
+                orderCards.append(createText("p", data.has_active_route
+                    ? "Dispatch sends you new orders when you have no active route."
+                    : "No orders have been offered to you right now. Dispatch offers you the orders closest to your last drop-off; they appear here automatically.",
+                    "text-muted"));
                 acceptButton.hidden = true;
                 return;
             }
@@ -148,31 +167,59 @@
                     selectCard(button);
                 });
 
+                // Decline: dispatch offers the order to the next courier (WP3)
+                const decline = createText("button", "Decline", "btn btn-danger btn-small decline-order-btn");
+                decline.type = "button";
+                decline.addEventListener("click", async function () {
+                    decline.disabled = true;
+                    try {
+                        await declineOffer(order.order_id);       // fleet-api.js
+                        if (selectedOrder === order.order_id) {
+                            selectedOrder = null;
+                        }
+                        loadOrders();
+                    } catch (error) {
+                        selectionError.textContent = error.message;
+                        decline.disabled = false;
+                    }
+                });
+
+                const actions = document.createElement("div");
+                actions.className = "offer-actions";
+                actions.append(button, decline);
+
                 card.append(
                     createText("h2", "Order #" + order.order_id),
                     createText("h3", order.origin_address + " → " + order.dest_address),
                     createText("p", order.delivery_type, "order-service"),
-                    createText("p", "Distance: about " + order.distance_km + " km"),
+                    createText("p", "Distance: about " + order.distance_km + " km" +
+                        (order.distance_to_pickup_km !== null
+                            ? " · pickup " + order.distance_to_pickup_km + " km from your last drop-off"
+                            : "")),
                     createText("p", order.weight_kg + " kg · " + order.volume_m3 + " m³ · for " + order.client_name, "text-muted"),
-                    button
+                    actions
                 );
+
+                if (selectedOrder === order.order_id) {
+                    selectCard(button);
+                }
 
                 // Back from RTO hold after the client paid (WP4): already
                 // weighed and reserved for this courier
                 if (order.resumed_after_rto) {
-                    button.before(createText("p", "Client paid the extra fee: this order is reserved for you.", "reserved-note"));
+                    actions.before(createText("p", "Client paid the extra fee: this order is reserved for you.", "reserved-note"));
                 }
 
                 // Time left to accept the offer (WP3)
                 if (order.seconds_left !== null) {
                     const timer = createText("p", "", "offer-timer");
                     timer.dataset.secondsLeft = order.seconds_left;
-                    button.before(timer);
+                    actions.before(timer);
                 }
 
                 // The client's delivery notes, so the courier knows before accepting
                 if (order.notes) {
-                    button.before(createText("p", "Notes: " + order.notes, "order-notes"));
+                    actions.before(createText("p", "Notes: " + order.notes, "order-notes"));
                 }
                 orderCards.append(card);
             });
@@ -234,6 +281,7 @@
 
                 timer.textContent = "Offer expired";
                 button.disabled = true;
+                card.querySelector(".decline-order-btn").disabled = true;
                 if (selectedOrder === Number(button.dataset.order)) {
                     selectedOrder = null;
                     button.textContent = "Select Order";
@@ -243,6 +291,7 @@
         }, 1000);
 
         loadOrders();
+        setInterval(loadOrders, 10000);
     </script>
 
 <!-- Top bar (notifications + user menu), built by js/topbar.js -->

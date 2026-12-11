@@ -356,6 +356,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         } else if (status === 'Returned') {
             note.textContent = 'This order was returned to its origin.';
         } else if (status === 'Completed') {
+            note.textContent = 'No proof of delivery is available.';
+        } else {
+            note.textContent = 'The proof of delivery will be available once the order is delivered.';
+        }
+
         podAction.append(note);
     }
 

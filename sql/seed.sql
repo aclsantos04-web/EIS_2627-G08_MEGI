@@ -263,22 +263,18 @@ INSERT INTO proof_of_delivery (order_id, route_id, pod_type, file_path, submitte
   (7, 8, 'signature', 'uploads/pod/order7.png', NOW() - INTERVAL 260 MINUTE),
   (8, 8, 'photo', 'uploads/pod/order8.jpg', NOW() - INTERVAL 240 MINUTE);
 
--- ---------------- Dispatch proposals (WP3); order 13 is waiting for an answer ----------------
+-- ---------------- Dispatch proposals (WP3): answered and expired offers ----------------
 INSERT INTO dispatch_proposal (order_id, courier_id, distance_km, offered_at, expires_at, response, responded_at) VALUES
   (9, 4, 3.40, NOW() - INTERVAL 152 MINUTE, NOW() - INTERVAL 151 MINUTE, 'accepted', NOW() - INTERVAL 151 MINUTE),
   (11, 5, 1.20, NOW() - INTERVAL 61 MINUTE, NOW() - INTERVAL 60 MINUTE, 'accepted', NOW() - INTERVAL 60 MINUTE),
   (14, 4, 2.10, NOW() - INTERVAL 38 MINUTE, NOW() - INTERVAL 37 MINUTE, 'declined', NOW() - INTERVAL 37 MINUTE),
   (14, 5, 4.60, NOW() - INTERVAL 37 MINUTE, NOW() - INTERVAL 36 MINUTE, 'expired', NULL),
-  (13, 6, 5.80, NOW() - INTERVAL 4 MINUTE, NOW() - INTERVAL 3 MINUTE, 'expired', NULL),
-  -- DEMO OFFERS: open for 7 days so the presentation always has orders to
-  -- show (the real dispatcher, WP3, gives each offer 60 seconds).
-  -- Diogo: visible but locked while route 9 is active; after he finishes
-  -- route 9 he can accept one, or combine them in the Route Builder.
-  (14, 4, 2.10, NOW(), NOW() + INTERVAL 7 DAY, 'pending', NULL),
-  (19, 4, 1.40, NOW(), NOW() + INTERVAL 7 DAY, 'pending', NULL),
-  (21, 4, 3.30, NOW(), NOW() + INTERVAL 7 DAY, 'pending', NULL),
-  -- Ana: fits her bike; visible while she still has route 10 to start
-  (20, 5, 2.60, NOW(), NOW() + INTERVAL 7 DAY, 'pending', NULL);
+  (13, 6, 5.80, NOW() - INTERVAL 4 MINUTE, NOW() - INTERVAL 3 MINUTE, 'expired', NULL);
+-- Paid orders 13, 14, 19, 20 and 21 have no open offer: the dispatcher
+-- (WP3, DispatchService) offers each one, for 60 seconds, to the nearest
+-- courier who is free and has a valid vehicle that can carry it. In this
+-- sample data that happens as soon as Diogo finishes route 9, or when
+-- Staff validate Pedro's new insurance.
 
 -- WP4: Set payment deadlines for existing RTO sample orders.
 UPDATE orders

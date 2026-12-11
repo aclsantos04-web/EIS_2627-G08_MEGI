@@ -6,6 +6,7 @@
  * GET                                            -> the courier's active route, or null
  * GET ?view=on_hold                              -> the courier's orders on RTO hold from routes that ended
  * POST { action: "accept",  order_id }             -> accept the order dispatch offered (new route, vehicle chosen later)
+ * POST { action: "decline", order_id }             -> decline the offer; dispatch offers it to the next courier (WP3)
  * POST { action: "start",   route_id, vehicle_id } -> Initiated -> In Progress
  * POST { action: "reorder", route_id, order_ids }  -> new stop order, before starting
  * POST { action: "cancel",  route_id }             -> orders go back to Available Orders
@@ -15,6 +16,7 @@
 
 require_once __DIR__ . '/_auth.php';
 require_once __DIR__ . '/../../php/bll/RouteService.php';
+require_once __DIR__ . '/../../php/bll/DispatchService.php';
 
 JsonResponse::requireMethod('GET', 'POST');
 
@@ -74,6 +76,12 @@ try {
 
             JsonResponse::success(
                 $service->start($courier, requirePositiveId($data, 'route_id'), $vehicleId)
+            );
+            break;
+
+        case 'decline':
+            JsonResponse::success(
+                (new DispatchService())->decline($courier, requirePositiveId($data, 'order_id'))
             );
             break;
 
