@@ -121,7 +121,7 @@ class CsvService
                         'Rua de Santa Catarina 120, Porto', '41.148900', '-8.606400',
                         'Avenida da Liberdade 200, Lisboa', '38.720100', '-9.145900',
                         '313.50', '12.500', '0.0800',
-                        '', 'paid', 'Imported via CSV'
+                        '', 'pending_payment', 'Imported via CSV'
                     ]
                 ];
                 break;
