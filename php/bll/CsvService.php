@@ -428,16 +428,9 @@ class CsvService
             $price = round($rawPrice * (float) $deliveryType['price_multiplier'], 2);
         }
 
-        // Only orders that are not yet on a route can be imported: an order
-        // In Progress or Completed needs a route, a courier and a proof of
-        // delivery, which a CSV line can't provide
-        $status = strtolower($row['status'] ?? 'paid');
-        $allowedStatuses = ['pending_payment', 'paid', 'cancelled'];
-        if (!in_array($status, $allowedStatuses, true)) {
-            throw new InvalidArgumentException(
-                "Status '{$status}' can't be imported: use pending_payment, paid or cancelled."
-            );
-        }
+        // Imported orders always start as Pending payment: the client then
+        // pays through WP1, so every paid order has a matching payment record
+        $status = 'pending_payment';
 
         $notes = ($row['notes'] ?? '') !== '' ? $row['notes'] : null;
 
