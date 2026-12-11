@@ -14,7 +14,11 @@
    - the parcel is weighed only when it is picked up, i.e. after
      the route has started
    - stops can be reordered only before the route starts
-   - an order on RTO hold is not delivered until it is resolved
+   - an order on RTO hold (too heavy) is set aside: it stays linked
+     to this courier, but the rest of the route goes on and the route
+     can end. If the client pays, the courier resumes it: back on this
+     route, or (route already ended) as a new order reserved for them
+     in Available Orders. Unpaid past the deadline, it expires (WP4).
    ========================================================= */
 
 const vehicleSelect = document.getElementById("vehicle");
@@ -43,10 +47,11 @@ async function loadRoute() {
             "No active route",
             "Accept an order on Available Orders, or combine several orders in the Route Builder, to see it here."
         );
-        return;
+    } else {
+        showRoute();
     }
 
-    showRoute();
+    loadHeldOrders();
 }
 
 // Friendly empty state instead of the route (validation.js)
@@ -71,16 +76,61 @@ async function reloadRoute() {
     route = await fetchActiveRoute();
 
     if (route === null) {
-        // The last order was resolved: the route is over
-        window.location.href = "courier-completed-orders.html";
-        return;
+        // The route is over (e.g. its last order was set aside on RTO hold)
+        showNoRoute(
+            "Route finished",
+            "Nothing is left to deliver on this route. Find your next orders on Available Orders."
+        );
+    } else {
+        showRoute();
+        if (route.vehicle === null && chosenVehicle !== "") {
+            vehicleSelect.value = chosenVehicle;          // keep the courier's choice
+            showLoad();
+        }
     }
 
-    showRoute();
-    if (route.vehicle === null && chosenVehicle !== "") {
-        vehicleSelect.value = chosenVehicle;              // keep the courier's choice
-        showLoad();
+    loadHeldOrders();
+}
+
+// Orders set aside on RTO hold from routes that already ended: still
+// this courier's, waiting for the client to pay (WP4)
+async function loadHeldOrders() {
+    const section = document.getElementById("heldSection");
+    const list = document.getElementById("heldOrders");
+
+    let held = [];
+    try {
+        held = await fetchHeldOrders();                   // fleet-api.js
+    } catch (error) {
+        held = [];
     }
+
+    list.replaceChildren();
+    section.hidden = held.length === 0;
+
+    held.forEach(function (order) {
+        const card = el("li", "order-card");
+        const head = el("div", "order-card-head");
+        head.append(
+            el("strong", "", "Order #" + order.order_id + " · " + order.delivery_type),
+            el("span", "badge badge-danger", "Set aside · awaiting payment")
+        );
+
+        const places = el("div", "order-places");
+        const from = el("div");
+        from.append(el("span", "", "From"), order.origin_address);
+        const to = el("div");
+        to.append(el("span", "", "To"), order.dest_address);
+        places.append(from, to);
+
+        const rto = el("div", "rto-box");
+        card.append(head, places,
+            el("div", "order-meta", order.client_name + " · weighed " + order.real_weight_kg + " kg (declared " + order.declared_weight_kg + " kg)"),
+            rto);
+        list.append(card);
+
+        renderRtoPayment(order, rto);
+    });
 }
 
 
@@ -141,11 +191,9 @@ function showStatus() {
     pill.className = "status-pill " + route.status;
     pill.textContent = isStarted() ? "In progress" : "Not started";
 
-    const hasHold = route.stops.some(function (stop) { return stop.order_status === "rto_hold"; });
-
     startButton.hidden = isStarted();
-    startButton.disabled = busy || hasHold;
-    cancelButton.disabled = busy || hasHold;
+    startButton.disabled = busy;
+    cancelButton.disabled = busy;
     cancelButton.textContent = route.stops.length === 1 ? "Cancel Order" : "Cancel Route";
 }
 
@@ -160,10 +208,16 @@ function showProgress() {
         (total === 0 ? 0 : Math.round((done / total) * 100)) + "%";
 
     const pickedUp = route.stops.filter(function (stop) {
-        return stop.picked_up && !isFinished(stop);
+        return stop.picked_up && !isFinished(stop) && stop.order_status !== "rto_hold";
     }).length;
-    document.getElementById("progressHint").textContent =
-        pickedUp > 0 ? pickedUp + " in the vehicle" : "";
+    const hints = [];
+    if (pickedUp > 0) {
+        hints.push(pickedUp + " in the vehicle");
+    }
+    if (route.progress.on_hold > 0) {
+        hints.push(route.progress.on_hold + " set aside (awaiting payment)");
+    }
+    document.getElementById("progressHint").textContent = hints.join(" · ");
 }
 
 // The courier's vehicles; ones that can't take this load are disabled
@@ -260,9 +314,10 @@ function showNextStop(points) {
     if (points.length === 0) {
         const onHold = route.stops.filter(function (stop) { return stop.order_status === "rto_hold"; });
         box.append(
-            el("div", "next-kind", onHold.length > 0 ? "Waiting for RTO" : "All done"),
+            el("div", "next-kind", "All done"),
             el("p", "next-address", onHold.length > 0
-                ? "Order " + onHold.map(numberOf).join(", ") + " is on hold. Do not deliver it until it is resolved."
+                ? "Every other order is finished. Order " + onHold.map(numberOf).join(", ") +
+                  " is set aside until the client pays."
                 : "Every order on this route is finished.")
         );
         return;
@@ -365,7 +420,7 @@ function stageOf(stop) {
         return { text: "Returned to origin", badge: "badge-warning" };
     }
     if (stop.order_status === "rto_hold") {
-        return { text: "On hold (weight)", badge: "badge-danger" };
+        return { text: "Set aside · awaiting payment", badge: "badge-danger" };
     }
     if (stop.picked_up) {
         return { text: "Picked up", badge: "badge-info" };
@@ -553,11 +608,14 @@ function renderRtoPayment(stop, box) {
             if (error.status === 404 || error.status === 409) {
                 try {
                     const currentRoute = await fetchActiveRoute();
+                    const held = await fetchHeldOrders();
+                    const stillHeld = held.some(function (order) { return order.order_id === stop.order_id; }) ||
+                        (currentRoute !== null && currentRoute.stops.some(function (currentStop) {
+                            return currentStop.order_id === stop.order_id &&
+                                currentStop.order_status === "rto_hold";
+                        }));
 
-                    if (currentRoute === null || !currentRoute.stops.some(function (currentStop) {
-                        return currentStop.order_id === stop.order_id &&
-                            currentStop.order_status === "rto_hold";
-                    })) {
+                    if (!stillHeld) {
                         await reloadRoute();
                         return;
                     }
@@ -587,7 +645,7 @@ function renderRtoPayment(stop, box) {
         paymentError.textContent = "";
 
         try {
-            await fleetRequest("api/rto.php", {
+            const result = await fleetRequest("api/rto.php", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -595,6 +653,12 @@ function renderRtoPayment(stop, box) {
                     decision: "resume"
                 })
             });
+
+            // Route already ended: the order is now reserved for this
+            // courier on Available Orders
+            if (result && result.route_finished) {
+                alert("Order #" + stop.order_id + " is waiting for you on Available Orders.");
+            }
 
             await reloadRoute();
 
@@ -657,16 +721,12 @@ cancelButton.addEventListener("click", async function () {
         return;
     }
 
-    if (route.stops.some(function (stop) { return stop.order_status === "rto_hold"; })) {
-        routeError.textContent = "Resolve the RTO hold before cancelling this route.";
-        return;
-    }
-
     const what = route.stops.length === 1
         ? "order #" + route.stops[0].order_id
         : "this route (" + route.stops.length + " orders)";
 
-    if (!confirm("Cancel " + what + "? Orders not yet delivered go back to the list of available orders.")) {
+    if (!confirm("Cancel " + what + "? Orders not yet delivered go back to the list of available orders. " +
+            "Orders set aside on RTO hold stay with you until the client pays.")) {
         return;
     }
 

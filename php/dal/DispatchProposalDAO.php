@@ -49,6 +49,7 @@ class DispatchProposalDAO
                 o.notes,
                 o.attempt,
                 o.paid_at,
+                o.reweighed_at,
                 dt.name AS delivery_type,
                 c.name AS client_name
             FROM dispatch_proposal p
@@ -77,6 +78,23 @@ class DispatchProposalDAO
         $stmt->execute([$courierId]);
 
         return $stmt->fetchAll();
+    }
+
+
+    /* ---------- Creating ---------- */
+
+    // Offers an order to one courier for some hours. Used when a client pays
+    // the RTO fee after the courier's route ended: the order goes back to
+    // the same courier who weighed it (WP4).
+    public function createReserved(int $orderId, int $courierId, int $hours): void
+    {
+        $sql = "
+            INSERT INTO dispatch_proposal (order_id, courier_id, offered_at, expires_at, response)
+            VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL ? HOUR, 'pending')
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$orderId, $courierId, $hours]);
     }
 
 

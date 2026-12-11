@@ -95,6 +95,9 @@ class NotificationService
                 case 'completed':
                     $list[] = $this->item('ti-circle-check', 'Order #' . $id . ' was delivered. Proof of delivery available.', $link);
                     break;
+                case 'rto_expired':
+                    $list[] = $this->item('ti-clock-x', 'Order #' . $id . ' expired: the extra fee was not paid by the deadline (no refund).', $link);
+                    break;
                 case 'returned':
                     $list[] = $this->item('ti-arrow-back-up', 'Order #' . $id . ' was returned to the origin.', $link);
                     break;
@@ -126,7 +129,7 @@ class NotificationService
         foreach ($this->notificationDAO->getCourierHeldOrders($courierId) as $orderId) {
             $list[] = $this->item(
                 'ti-alert-triangle',
-                'Order #' . $orderId . ' is on hold (weight check). Do not deliver it yet.',
+                'Order #' . $orderId . ' is set aside (weight check) until the client pays.',
                 'courier-active-route.html'
             );
         }

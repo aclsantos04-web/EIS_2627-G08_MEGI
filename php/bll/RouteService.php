@@ -55,6 +55,12 @@ class RouteService
             return null;
         }
 
+        // Nothing left to do (e.g. delivered everything except orders set
+        // aside on RTO hold): the route ends, so the courier is free
+        if ($this->closeIfNothingLeft($route)) {
+            return null;
+        }
+
         $stops = array_map(function (array $stop): array {
             return [
                 'order_id' => (int) $stop['order_id'],
@@ -87,10 +93,15 @@ class RouteService
 
         $load = $this->totalLoad($stops);
 
-        // Progress: delivered (or returned to origin) out of all the orders
+        // Progress: delivered (or returned) out of the orders still to be
+        // done on this route. Orders on RTO hold are set aside (WP4), so
+        // they are counted apart.
         $finished = 0;
+        $onHold = 0;
         foreach ($stops as $stop) {
-            if ($stop['delivered_at'] !== null ||
+            if ($stop['order_status'] === 'rto_hold') {
+                $onHold++;
+            } elseif ($stop['delivered_at'] !== null ||
                 in_array($stop['order_status'], ['completed', 'returned'], true)) {
                 $finished++;
             }
@@ -121,10 +132,50 @@ class RouteService
                 'type_name' => $route['type_name']
             ],
             'load' => $load,
-            'progress' => ['done' => $finished, 'total' => count($stops)],
+            'progress' => ['done' => $finished, 'total' => count($stops) - $onHold, 'on_hold' => $onHold],
             'stops' => $stops,
             'vehicles' => $vehicles
         ];
+    }
+
+
+    // The courier's orders on RTO hold whose route already ended: set
+    // aside and still linked to the courier until the client pays (WP4)
+    public function getHeldOrders(array $courier): array
+    {
+        return array_map(function (array $order): array {
+            return [
+                'order_id' => (int) $order['order_id'],
+                'order_status' => 'rto_hold',
+                'client_name' => $order['client_name'],
+                'delivery_type' => $order['delivery_type'],
+                'origin_address' => $order['origin_address'],
+                'dest_address' => $order['dest_address'],
+                'declared_weight_kg' => (float) $order['declared_weight_kg'],
+                'real_weight_kg' => $order['real_weight_kg'] === null ? null : (float) $order['real_weight_kg'],
+                'rto_extra_fee' => $order['rto_extra_fee'] === null ? null : (float) $order['rto_extra_fee'],
+                'rto_payment_deadline' => $order['rto_payment_deadline']
+            ];
+        }, $this->routeDAO->getHeldOrdersForCourier((int) $courier['user_id']));
+    }
+
+
+    // Ends a started route whose orders are all delivered or set aside on
+    // RTO hold (WP4). Returns true if it was ended.
+    private function closeIfNothingLeft(array $route): bool
+    {
+        $routeId = (int) $route['route_id'];
+
+        if ($route['status'] !== 'in_progress' ||
+            count($this->routeDAO->getStops($routeId)) === 0 ||
+            $this->routeDAO->countUndeliveredStops($routeId) > 0) {
+            return false;
+        }
+
+        return $this->routeDAO->finish(
+            $routeId,
+            $this->routeDAO->countDeliveredStops($routeId) > 0 ? 'completed' : 'cancelled'
+        );
     }
 
 
@@ -155,7 +206,10 @@ class RouteService
                 'weight_kg' => (float) $order['weight_kg'],
                 'volume_m3' => (float) $order['volume_m3'],
                 'price' => (float) $order['price'],
-                'notes' => $order['notes']
+                'notes' => $order['notes'],
+                // Back from RTO hold after the client paid: already weighed,
+                // reserved for the courier who weighed it (WP4)
+                'resumed_after_rto' => !empty($order['reweighed_at'])
             ];
         }, $rows);
     }
@@ -189,6 +243,12 @@ class RouteService
 
             // Requests from the same courier wait here for each other
             $this->routeDAO->lockCourier($courierId);
+
+            // A route with nothing left to do does not count as active
+            $current = $this->routeDAO->getActiveByCourier($courierId);
+            if ($current !== null) {
+                $this->closeIfNothingLeft($current);
+            }
 
             // One unfinished route per courier
             if ($this->routeDAO->courierHasActiveRoute($courierId)) {
@@ -310,14 +370,6 @@ class RouteService
                 throw new DomainException('This route has already started.', 409);
             }
 
-            // Orders on RTO hold must be resolved before starting the route (WP4)
-            if ($this->routeDAO->hasRtoHold($routeId)) {
-                throw new DomainException(
-                    'Resolve all orders on RTO hold before starting the route.',
-                    409
-                );
-            }
-
             // A pooled route already has its vehicle; otherwise one is required
             $vehicleId = $vehicleId ?? ($route['vehicle_id'] === null ? null : (int) $route['vehicle_id']);
 
@@ -359,14 +411,8 @@ class RouteService
                 throw new DomainException('This route has already ended.', 409);
             }
 
-            // Prevent orders on RTO hold from being left without an active route (WP4)
-            if ($this->routeDAO->hasRtoHold($routeId)) {
-                throw new DomainException(
-                    'This route cannot be cancelled while an order is on RTO hold.',
-                    409
-                );
-            }
-
+            // Orders on RTO hold are not released: they stay set aside and
+            // linked to this courier until the client pays (WP4)
             $released = $this->routeDAO->releaseOrders($routeId);
             $this->routeDAO->finish($routeId, 'cancelled');
 
@@ -458,10 +504,11 @@ class RouteService
 
         foreach ($orders as $order) {
 
-            // Delivered, returned, cancelled and expired orders no longer contribute to the remaining load (WP4)
+            // Delivered, returned, cancelled and expired orders no longer contribute to the remaining load,
+            // and neither do orders on RTO hold: they are set aside until the client pays (WP4)
             $status = $order['order_status'] ?? $order['status'] ?? null;
 
-            if (in_array($status, ['completed', 'returned', 'cancelled', 'rto_expired'], true)) {
+            if (in_array($status, ['completed', 'returned', 'cancelled', 'rto_expired', 'rto_hold'], true)) {
                 continue;
             }
 

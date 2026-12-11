@@ -4,7 +4,8 @@
  * Regras de negócio da resolução do RTO:
  * - verificar o pagamento do encargo adicional;
  * - permitir retomar a entrega após pagamento;
- * - manter a encomenda associada ao courier enquanto aguarda pagamento;
+ * - manter a encomenda associada ao courier enquanto aguarda pagamento
+ *   (posta de parte: o courier pode terminar a rota e aceitar outras);
  * - registar a expiração do prazo de pagamento;
  * - libertar a rota quando todas as encomendas estiverem resolvidas.
  */
@@ -13,6 +14,7 @@ require_once __DIR__ . '/../dal/Database.php';
 require_once __DIR__ . '/../dal/RtoDAO.php';
 require_once __DIR__ . '/../dal/ReweighingDAO.php';
 require_once __DIR__ . '/../dal/PaymentDAO.php';
+require_once __DIR__ . '/../dal/DispatchProposalDAO.php';
 
 class RtoService
 {
@@ -20,6 +22,10 @@ class RtoService
     private RtoDAO $rtoDAO;
     private ReweighingDAO $reweighingDAO;
     private PaymentDAO $paymentDAO;
+
+    // A paid order whose route already ended is offered back to the same
+    // courier for this long (then dispatch can offer it to anyone)
+    private const RESERVED_OFFER_HOURS = 24;
 
     public function __construct()
     {
@@ -83,15 +89,13 @@ class RtoService
 
         try {
 
-            $order = $this->reweighingDAO->getCourierOrderForUpdate($orderId, $courierId);
+            $order = $this->rtoDAO->getHeldOrderForUpdate($orderId, $courierId);
 
             if ($order === null) {
-                throw new DomainException('Order not found in your active route.', 404);
+                throw new DomainException('Order not found among your orders on hold.', 404);
             }
 
-            if ($order['status'] !== 'rto_hold') {
-                throw new DomainException('This order is not on RTO hold.', 409);
-            }
+            // (getHeldOrderForUpdate only returns orders on RTO hold)
 
             $payments = $this->paymentDAO->getByOrderAndPurposeForUpdate(
                 $orderId, 'rto_adjustment'
@@ -144,15 +148,13 @@ class RtoService
 
             // ---------- Consultar encomenda ----------
 
-            $order = $this->reweighingDAO->getCourierOrderForUpdate($orderId, $courierId);
+            $order = $this->rtoDAO->getHeldOrderForUpdate($orderId, $courierId);
 
             if ($order === null) {
-                throw new DomainException('Order not found in your active route.', 404);
+                throw new DomainException('Order not found among your orders on hold.', 404);
             }
 
-            if ($order['status'] !== 'rto_hold') {
-                throw new DomainException('This order is not on RTO hold.', 409);
-            }
+            // (getHeldOrderForUpdate only returns orders on RTO hold)
 
             $routeId = (int) $order['route_id'];
 
@@ -170,6 +172,30 @@ class RtoService
 
             // ---------- Retomar entrega ----------
 
+            // A rota original já terminou: a encomenda volta para o mesmo
+            // courier como nova entrega (oferta reservada em Available Orders)
+            if (!in_array($order['route_status'], ['initiated', 'in_progress'], true)) {
+
+                if (!$this->rtoDAO->reopenAsNewAttempt($orderId)) {
+                    throw new DomainException('Could not resolve the RTO hold.', 409);
+                }
+
+                (new DispatchProposalDAO())->createReserved($orderId, $courierId, self::RESERVED_OFFER_HOURS);
+
+                $this->db->commit();
+
+                return [
+                    'order_id' => $orderId,
+                    'route_id' => null,
+                    'status' => 'paid',
+                    'decision' => 'resume',
+                    'payment_confirmed' => true,
+                    'route_finished' => true,
+                    'message' => 'RTO resolved. The order is waiting for you in Available Orders.'
+                ];
+            }
+
+            // A rota ainda está ativa: a encomenda volta a essa rota
             // Verifica se o veículo suporta a carga após a pesagem
             $this->validateVehicleCapacity($routeId);
 
@@ -224,7 +250,7 @@ class RtoService
             try {
 
                 // Confirma o estado da encomenda após obter o bloqueio
-                $order = $this->reweighingDAO->getCourierOrderForUpdate($orderId, $courierId);
+                $order = $this->rtoDAO->getHeldOrderForUpdate($orderId, $courierId);
 
                 if (
                     $order === null ||
@@ -255,8 +281,10 @@ class RtoService
                     throw new DomainException('Could not expire the RTO hold.', 409);
                 }
 
-                // Liberta o courier se já não existirem encomendas pendentes
-                if ($this->rtoDAO->countRemainingOrders($routeId) === 0) {
+                // Liberta o courier se a rota ainda estiver ativa e já não
+                // existirem encomendas pendentes
+                if (in_array($order['route_status'], ['initiated', 'in_progress'], true) &&
+                    $this->rtoDAO->countRemainingOrders($routeId) === 0) {
 
                     if (!$this->rtoDAO->finishRoute($routeId)) {
                         throw new DomainException('Could not finish the route.', 409);

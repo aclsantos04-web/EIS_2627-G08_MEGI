@@ -152,6 +152,11 @@ function fetchActiveRoute() {
     return fleetRequest("api/routes.php");
 }
 
+// The courier's orders on RTO hold from routes that already ended (WP4)
+function fetchHeldOrders() {
+    return fleetRequest("api/routes.php?view=on_hold");
+}
+
 // Accept an order dispatch offered (Available Orders). The vehicle is chosen when starting.
 function acceptOrderRoute(orderId) {
     return routeAction({ action: "accept", order_id: orderId });

@@ -368,13 +368,67 @@ class RouteDAO
             WHERE s.route_id = ?
               AND s.attempt_no = o.attempt
               AND s.delivered_at IS NULL
-              AND o.status IN ('initiated', 'in_progress', 'rto_hold')
+              AND o.status IN ('initiated', 'in_progress')
         ";
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute([$routeId]);
 
         return (int) $stmt->fetchColumn();
+    }
+
+
+    // How many stops of the route were delivered
+    public function countDeliveredStops(int $routeId): int
+    {
+        $stmt = $this->db->prepare("
+            SELECT COUNT(*)
+            FROM route_stop
+            WHERE route_id = ?
+              AND delivered_at IS NOT NULL
+        ");
+        $stmt->execute([$routeId]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+
+    // The courier's orders on RTO hold from routes that already ended
+    // (set aside, waiting for the client to pay — WP4)
+    public function getHeldOrdersForCourier(int $courierId): array
+    {
+        $sql = "
+            SELECT
+                o.order_id,
+                o.origin_address,
+                o.dest_address,
+                o.declared_weight_kg,
+                o.real_weight_kg,
+                o.rto_extra_fee,
+                o.rto_reason,
+                o.rto_payment_deadline,
+                dt.name AS delivery_type,
+                c.name AS client_name
+            FROM orders o
+            INNER JOIN route_stop s
+                ON s.order_id = o.order_id
+                AND s.attempt_no = o.attempt
+            INNER JOIN route r
+                ON r.route_id = s.route_id
+            INNER JOIN delivery_type dt
+                ON dt.dtype_id = o.dtype_id
+            INNER JOIN `user` c
+                ON c.user_id = o.client_id
+            WHERE r.courier_id = ?
+              AND r.status IN ('completed', 'cancelled')
+              AND o.status = 'rto_hold'
+            ORDER BY o.rto_payment_deadline, o.order_id
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$courierId]);
+
+        return $stmt->fetchAll();
     }
 
 

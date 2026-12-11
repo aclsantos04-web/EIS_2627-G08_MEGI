@@ -35,6 +35,54 @@ class RtoDAO
         return $stmt->rowCount() === 1;
     }
 
+    // Encomenda em RTO Hold do courier que a pesou, esteja a rota ainda
+    // ativa ou já terminada (a encomenda fica "posta de parte" e associada
+    // ao courier, enquanto o cliente não paga — resposta do docente no fórum)
+    public function getHeldOrderForUpdate(int $orderId, int $courierId): ?array
+    {
+        $sql = "
+            SELECT
+                o.*,
+                r.route_id,
+                r.status AS route_status
+            FROM orders o
+            INNER JOIN route_stop rs
+                ON rs.order_id = o.order_id
+                AND rs.attempt_no = o.attempt
+            INNER JOIN route r
+                ON r.route_id = rs.route_id
+            WHERE o.order_id = ?
+              AND r.courier_id = ?
+              AND o.status = 'rto_hold'
+            FOR UPDATE
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$orderId, $courierId]);
+
+        $order = $stmt->fetch();
+
+        return $order === false ? null : $order;
+    }
+
+    // A encomenda volta ao estado Paid, como nova tentativa de entrega
+    // (a rota original já terminou)
+    public function reopenAsNewAttempt(int $orderId): bool
+    {
+        $sql = "
+            UPDATE orders
+            SET status = 'paid',
+                attempt = attempt + 1
+            WHERE order_id = ?
+              AND status = 'rto_hold'
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$orderId]);
+
+        return $stmt->rowCount() === 1;
+    }
+
     // Identifica encomendas em RTO Hold cujo prazo já terminou
     public function getExpiredCandidates(): array
     {
@@ -48,8 +96,6 @@ class RtoDAO
                 ON r.route_id = rs.route_id
             WHERE o.status = 'rto_hold'
               AND o.rto_payment_deadline <= CURRENT_TIMESTAMP
-              AND r.status IN ('initiated', 'in_progress')
-              AND rs.delivered_at IS NULL
             ORDER BY o.order_id
         ";
 

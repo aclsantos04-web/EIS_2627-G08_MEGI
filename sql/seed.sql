@@ -232,7 +232,9 @@ INSERT INTO route (route_id, courier_id, vehicle_id, status, accepted_at, starte
   (8, 4, 2, 'completed', NOW() - INTERVAL 360 MINUTE, NOW() - INTERVAL 330 MINUTE, NOW() - INTERVAL 240 MINUTE),
   (9, 4, 2, 'in_progress', NOW() - INTERVAL 150 MINUTE, NOW() - INTERVAL 120 MINUTE, NULL),
   (10, 5, NULL, 'initiated', NOW() - INTERVAL 60 MINUTE, NULL, NULL),
-  (11, 6, 4, 'in_progress', NOW() - INTERVAL 270 MINUTE, NOW() - INTERVAL 250 MINUTE, NULL),
+  -- Route 11 ended when its only order (#12) was set aside on RTO hold:
+  -- order #12 stays linked to Pedro until the client pays (WP4)
+  (11, 6, 4, 'cancelled', NOW() - INTERVAL 270 MINUTE, NOW() - INTERVAL 250 MINUTE, NOW() - INTERVAL 240 MINUTE),
   (12, 6, 4, 'completed', NOW() - INTERVAL 8580 MINUTE, NOW() - INTERVAL 8570 MINUTE, NOW() - INTERVAL 5760 MINUTE);
 
 INSERT INTO route_stop (route_id, order_id, stop_sequence, attempt_no, delivered_at) VALUES

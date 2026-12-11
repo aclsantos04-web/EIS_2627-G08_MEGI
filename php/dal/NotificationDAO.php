@@ -29,7 +29,7 @@ class NotificationDAO
                 o.order_id,
                 o.status,
                 o.rto_extra_fee,
-                o.completed_at,
+                COALESCE(o.completed_at, o.rto_expired_at) AS completed_at,
                 EXISTS (
                     SELECT 1
                     FROM payment p
@@ -43,18 +43,21 @@ class NotificationDAO
                     o.status IN ('pending_payment', 'initiated', 'in_progress', 'rto_hold')
                  OR (o.status IN ('completed', 'returned')
                      AND o.completed_at >= NOW() - INTERVAL ? DAY)
+                 OR (o.status = 'rto_expired'
+                     AND o.rto_expired_at >= NOW() - INTERVAL ? DAY)
               )
             ORDER BY o.order_id DESC
         ";
 
         $stmt = $this->db->prepare($sql);
-        $stmt->execute([$clientId, $recentDays]);
+        $stmt->execute([$clientId, $recentDays, $recentDays]);
 
         return $stmt->fetchAll();
     }
 
 
-    // Courier: orders of their unfinished route that are on RTO hold
+    // Courier: their orders on RTO hold, on the current route or set aside
+    // from a route that already ended (still linked to them — WP4)
     public function getCourierHeldOrders(int $courierId): array
     {
         $sql = "
@@ -64,8 +67,8 @@ class NotificationDAO
                 ON s.route_id = r.route_id
             INNER JOIN orders o
                 ON o.order_id = s.order_id
+                AND o.attempt = s.attempt_no
             WHERE r.courier_id = ?
-              AND r.status IN ('initiated', 'in_progress')
               AND o.status = 'rto_hold'
             ORDER BY o.order_id
         ";

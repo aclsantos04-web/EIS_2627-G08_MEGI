@@ -12,6 +12,7 @@
 
 require_once __DIR__ . '/../dal/Database.php';
 require_once __DIR__ . '/../dal/ReweighingDAO.php';
+require_once __DIR__ . '/../dal/RouteDAO.php';
 require_once __DIR__ . '/PricingService.php';
 require_once __DIR__ . '/RtoSettingsService.php';
 
@@ -154,6 +155,20 @@ class ReweighingService
                 throw new RuntimeException('Could not retrieve the RTO payment deadline.');
             }
 
+            // The order is set aside (still linked to this courier). If it
+            // was the last thing left on the route, the route ends now, so
+            // the courier is not stuck waiting for the client to pay.
+            $routeDAO = new RouteDAO();
+            $routeId = (int) $order['route_id'];
+            $routeFinished = false;
+
+            if ($routeDAO->countUndeliveredStops($routeId) === 0) {
+                $routeFinished = $routeDAO->finish(
+                    $routeId,
+                    $routeDAO->countDeliveredStops($routeId) > 0 ? 'completed' : 'cancelled'
+                );
+            }
+
             $this->db->commit();
 
             return [
@@ -169,7 +184,8 @@ class ReweighingService
                 'rto_reason' => $reason,
                 'rto_payment_deadline' => $paymentDeadline,
                 'status' => 'rto_hold',
-                'message' => 'Weight discrepancy detected. Delivery is on hold.'
+                'route_finished' => $routeFinished,
+                'message' => 'Weight discrepancy detected. The order is set aside until the client pays.'
             ];
 
         } catch (Throwable $e) {

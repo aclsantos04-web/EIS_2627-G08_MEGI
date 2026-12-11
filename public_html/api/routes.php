@@ -4,6 +4,7 @@
  * Routes API (couriers)
  *
  * GET                                            -> the courier's active route, or null
+ * GET ?view=on_hold                              -> the courier's orders on RTO hold from routes that ended
  * POST { action: "accept",  order_id }             -> accept the order dispatch offered (new route, vehicle chosen later)
  * POST { action: "start",   route_id, vehicle_id } -> Initiated -> In Progress
  * POST { action: "reorder", route_id, order_ids }  -> new stop order, before starting
@@ -41,6 +42,9 @@ try {
     $service = new RouteService();
 
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+        if (($_GET['view'] ?? '') === 'on_hold') {
+            JsonResponse::success($service->getHeldOrders($courier));
+        }
         JsonResponse::success($service->getActiveRoute($courier));
     }
 

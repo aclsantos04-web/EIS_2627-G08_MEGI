@@ -12,7 +12,7 @@
     <script src="js/accounts.js"></script>
     <script src="js/session.js"></script>
     <style>
-        .offer-timer { color: #B26A00; font-weight: 600; }
+        .offer-timer, .reserved-note { color: #B26A00; font-weight: 600; }
     </style>
 </head>
 
@@ -156,6 +156,12 @@
                     createText("p", order.weight_kg + " kg · " + order.volume_m3 + " m³ · for " + order.client_name, "text-muted"),
                     button
                 );
+
+                // Back from RTO hold after the client paid (WP4): already
+                // weighed and reserved for this courier
+                if (order.resumed_after_rto) {
+                    button.before(createText("p", "Client paid the extra fee: this order is reserved for you.", "reserved-note"));
+                }
 
                 // Time left to accept the offer (WP3)
                 if (order.seconds_left !== null) {
