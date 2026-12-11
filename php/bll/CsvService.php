@@ -121,7 +121,7 @@ class CsvService
                         'Rua de Santa Catarina 120, Porto', '41.148900', '-8.606400',
                         'Avenida da Liberdade 200, Lisboa', '38.720100', '-9.145900',
                         '313.50', '12.500', '0.0800',
-                        '', 'paid', 'Imported via CSV'
+                        '', 'pending_payment', 'Imported via CSV'
                     ]
                 ];
                 break;
@@ -412,11 +412,8 @@ class CsvService
             $price = round($rawPrice * (float) $deliveryType['price_multiplier'], 2);
         }
 
-        $status = strtolower($row['status'] ?? 'paid');
-        $allowedStatuses = ['pending_payment', 'paid', 'initiated', 'in_progress', 'rto_hold', 'completed', 'returned', 'cancelled'];
-        if (!in_array($status, $allowedStatuses, true)) {
-            throw new InvalidArgumentException("Invalid order status '{$status}'.");
-        }
+        // Imported orders require payment through WP1.
+$status = 'pending_payment';
 
         $notes = ($row['notes'] ?? '') !== '' ? $row['notes'] : null;
 
