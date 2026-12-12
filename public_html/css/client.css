@@ -1276,3 +1276,26 @@ select.invalid {
         grid-template-columns: 1fr;
     }
 }
+
+.map-address-grid .info-label {
+    font-size: 12px;
+}
+
+.map-address-grid .info-value {
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.map-address-grid .info-value strong {
+    font-size: 15px;
+    color: var(--text);
+}
+
+.map-address-grid .info-value small {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.map-address-grid .delivery-address {
+    padding: 4px 10px;
+}
