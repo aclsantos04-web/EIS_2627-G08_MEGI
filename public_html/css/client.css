@@ -799,3 +799,288 @@ select.invalid {
         display: none;
     }
 }
+
+/* ---------------------------------------------------------
+   ORDER DETAILS — DELIVERY OVERVIEW, PRODUCTS AND RTO (WP4)
+   --------------------------------------------------------- */
+
+#orderDetails[hidden],
+#rtoPanel[hidden],
+#orderDetails [hidden],
+.status-tracker-container[hidden] {
+    display: none;
+}
+
+#orderDetails {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 16px;
+    align-items: stretch;
+    max-width: 100%;
+}
+
+.status-tracker-container {
+    max-width: 100%;
+    padding: 24px 40px;
+    margin-bottom: 16px;
+}
+
+#orderDetails .card {
+    min-width: 0;
+    padding: 18px;
+}
+
+#orderDetails .card h3 {
+    margin: 0 0 12px;
+}
+
+#orderDetails .order-info-card {
+    gap: 14px;
+}
+
+.delivery-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+}
+
+.delivery-address {
+    padding-left: 12px;
+    border-left: 3px solid var(--border);
+}
+
+.origin-address {
+    border-left-color: #2E9E57;
+}
+
+.destination-address {
+    border-left-color: #D64545;
+}
+
+.delivery-address .info-value {
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+#orderDetails .map-container-card {
+    display: flex;
+    flex-direction: column;
+}
+
+#orderDetails #map {
+    flex: 1;
+    height: 340px;
+    min-height: 340px;
+}
+
+/* Products */
+
+.order-products-card,
+.order-pod-card {
+    grid-column: 1 / -1;
+}
+
+.order-products-table {
+    overflow-x: auto;
+}
+
+.order-products-table table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.order-products-table th,
+.order-products-table td {
+    padding: 10px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+}
+
+.order-products-table th {
+    background-color: var(--bg);
+    color: var(--muted);
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.order-products-table td {
+    font-size: 14px;
+}
+
+.order-products-table td small {
+    display: block;
+    margin-top: 3px;
+}
+
+.cargo-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    margin-top: 14px;
+    padding: 12px 16px;
+    border-radius: 8px;
+    background-color: var(--bg);
+}
+
+.cargo-summary > div {
+    flex: 1;
+    min-width: 120px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.cargo-summary strong {
+    color: var(--primary);
+    font-size: 16px;
+}
+
+#orderDetails .order-pod-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+#orderDetails .order-pod-card h3 {
+    margin: 0;
+}
+
+#orderDetails .pod-action-container p {
+    margin: 0;
+}
+
+/* RTO Payment Panel */
+
+.rto-panel {
+    margin-bottom: 16px;
+    padding: 20px;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-top: 4px solid #D99A36;
+}
+
+.rto-panel-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.rto-panel-heading h3 {
+    margin: 0;
+}
+
+.rto-panel-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+}
+
+.rto-reason {
+    margin: 0 0 14px;
+    font-size: 14px;
+}
+
+.rto-weight-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.rto-weight-grid > div {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 12px;
+    border-radius: 8px;
+    background: var(--bg);
+}
+
+.rto-weight-grid strong {
+    font-size: 20px;
+}
+
+.rto-weight-grid > div:last-child {
+    background: #FFF4E1;
+    color: #A66B15;
+}
+
+.rto-breakdown {
+    padding-left: 24px;
+    border-left: 1px solid var(--border);
+}
+
+.rto-breakdown h4 {
+    margin: 0 0 10px;
+}
+
+.rto-breakdown-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 5px 0;
+    font-size: 14px;
+}
+
+.rto-breakdown-total {
+    margin-top: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    font-weight: 700;
+    color: var(--primary);
+    font-size: 18px;
+}
+
+.rto-adjusted-total {
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.rto-panel-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+}
+
+.rto-payment-message {
+    margin: 4px 0 0;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+@media (max-width: 900px) {
+    #orderDetails,
+    .rto-panel-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .rto-breakdown {
+        padding-left: 0;
+        border-left: 0;
+    }
+
+    #orderDetails #map {
+        min-height: 300px;
+        height: 300px;
+    }
+
+    .status-tracker-container {
+        padding: 20px 12px;
+    }
+}
+
+@media (max-width: 480px) {
+    .rto-weight-grid {
+        grid-template-columns: 1fr;
+    }
+}

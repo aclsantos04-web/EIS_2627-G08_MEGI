@@ -130,8 +130,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         : order.courier_name + (order.license_plate ? ' (' + order.license_plate + ')' : '');
 
     document.getElementById('courierValue').textContent = courierText;
-    document.getElementById('serviceValue').textContent = order.delivery_type +
-        ' · €' + Number(order.price).toFixed(2);
+    document.getElementById('serviceValue').textContent = order.delivery_type;
+    document.getElementById('priceValue').textContent = '€' + Number(order.price).toFixed(2);
+    document.getElementById('distanceValue').textContent = Number(order.distance_km).toFixed(2) + ' km';
 
     // Delivery notes written on New Order (only shown if there are any)
     if (order.notes) {
@@ -142,257 +143,76 @@ document.addEventListener('DOMContentLoaded', async () => {
     const productsList = document.getElementById('productsList');
     productsList.innerHTML = '';
 
+    let totalUnits = 0;
+
     // Detailed information about each product included in the order
     order.products.forEach((product) => {
-        const item = document.createElement('li');
+        const row = document.createElement('tr');
         const quantity = Number(product.quantity);
 
+        totalUnits += quantity;
+
+        const productCell = document.createElement('td');
         const name = document.createElement('strong');
         name.textContent = product.name;
 
-        const category = document.createElement('small');
-        category.className = 'text-muted';
-        category.textContent = 'Category: ' + product.category_name;
-
-        const quantityInfo = document.createElement('small');
-        quantityInfo.textContent = 'Quantity: ' + quantity + (quantity === 1 ? ' unit' : ' units');
-
-        const weightInfo = document.createElement('small');
-        weightInfo.textContent = 'Unit weight: ' + Number(product.weight_kg) + ' kg';
-
-        const volumeInfo = document.createElement('small');
-        volumeInfo.textContent = 'Unit volume: ' + Number(product.volume_m3) + ' m³';
-
-        item.append(name, document.createElement('br'), category);
+        productCell.append(name);
 
         // Product description is only shown if available
         if (product.description) {
             const description = document.createElement('small');
             description.className = 'text-muted';
             description.textContent = product.description;
-            item.append(document.createElement('br'), description);
+            productCell.append(description);
         }
 
-        item.append(
-            document.createElement('br'), quantityInfo,
-            document.createElement('br'), weightInfo,
-            document.createElement('br'), volumeInfo
-        );
+        row.append(productCell);
 
-        item.style.marginBottom = '12px';
+        [
+            product.category_name || '—',
+            quantity,
+            Number(product.weight_kg) + ' kg',
+            Number(product.volume_m3) + ' m³'
+        ].forEach((value) => {
+            const cell = document.createElement('td');
+            cell.textContent = value;
+            row.append(cell);
+        });
 
-        productsList.append(item);
+        productsList.append(row);
     });
 
-    // Total declared weight and volume of the order
-    const cargoInfo = document.createElement('p');
-    cargoInfo.className = 'text-muted';
-    cargoInfo.textContent = 'Declared weight: ' + Number(order.declared_weight_kg) +
-        ' kg | Volume: ' + Number(order.declared_volume_m3) + ' m³';
+    if (order.products.length === 0) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
 
-    productsList.after(cargoInfo);
+        cell.colSpan = 5;
+        cell.className = 'text-muted';
+        cell.textContent = 'No product details available.';
 
-    // Actual weight recorded by the courier (WP4)
-    if (order.real_weight_kg !== null && order.real_weight_kg !== undefined) {
-        const realWeightInfo = document.createElement('p');
-        realWeightInfo.className = 'text-muted';
-        realWeightInfo.textContent = 'Actual weight: ' + Number(order.real_weight_kg) + ' kg';
-        cargoInfo.after(realWeightInfo);
+        row.append(cell);
+        productsList.append(row);
     }
 
-    // Return to Origin reason, additional fee and payment deadline (WP4)
+    // Total declared weight and volume of the order
+    document.getElementById('totalUnits').textContent = totalUnits;
+    document.getElementById('declaredWeight').textContent = Number(order.declared_weight_kg) + ' kg';
+    document.getElementById('declaredVolume').textContent = Number(order.declared_volume_m3) + ' m³';
+
+    // Actual weight recorded by the courier (WP4)
+    if (order.real_weight_kg != null) {
+        document.getElementById('actualWeight').textContent = Number(order.real_weight_kg) + ' kg';
+        document.getElementById('actualWeightGroup').hidden = false;
+    }
+
+    // Return to Origin payment panel (WP4)
+    const rtoPanel = document.getElementById('rtoPanel');
+
     if (order.rto_reason || order.rto_extra_fee != null ||
         ['rto_hold', 'rto_expired', 'returned'].includes(order.status)) {
 
-        const rtoInfo = document.createElement('div');
-        rtoInfo.className = 'info-group';
-
-        const title = document.createElement('p');
-        title.className = 'info-label';
-        title.textContent = 'Return to Origin';
-
-        const reason = document.createElement('p');
-        reason.className = 'info-value';
-
-        // Displays the original weight discrepancy without implying
-        // that the order is still on hold after the payment
-        if (order.real_weight_kg != null &&
-            Number(order.real_weight_kg) > Number(order.declared_weight_kg)) {
-
-            reason.textContent = 'Actual weight (' +
-                Number(order.real_weight_kg) + ' kg) exceeds declared weight (' +
-                Number(order.declared_weight_kg) + ' kg).';
-
-        } else {
-            reason.textContent = order.rto_reason || 'Additional delivery adjustment';
-        }
-
-        rtoInfo.append(title, reason);
-
-        // Breakdown of the additional RTO fee
-        if (order.rto_extra_fee != null) {
-
-            const originalPrice = document.createElement('p');
-            originalPrice.className = 'info-value';
-            originalPrice.textContent = 'Original payment: €' + Number(order.price).toFixed(2);
-
-            rtoInfo.append(originalPrice);
-
-            if (order.rto_remaining_fee != null && order.rto_distance_adjustment != null) {
-
-                const weightAdjustment = document.createElement('p');
-                weightAdjustment.className = 'info-value';
-                weightAdjustment.textContent = 'Weight adjustment: €' +
-                    Number(order.rto_remaining_fee).toFixed(2);
-
-                const distanceAdjustment = document.createElement('p');
-                distanceAdjustment.className = 'info-value';
-                distanceAdjustment.textContent = 'Distance adjustment: €' +
-                    Number(order.rto_distance_adjustment).toFixed(2);
-
-                rtoInfo.append(weightAdjustment, distanceAdjustment);
-            }
-
-            const fee = document.createElement('p');
-            fee.className = 'info-value';
-
-            const feeLabel = document.createElement('strong');
-            feeLabel.textContent = 'Additional fee: €' +
-                Number(order.rto_extra_fee).toFixed(2);
-
-            fee.append(feeLabel);
-
-            const totalCost = document.createElement('p');
-            totalCost.className = 'text-muted';
-            totalCost.textContent = 'Total delivery cost after adjustment: €' +
-                Number(order.total_delivery_cost).toFixed(2);
-
-            rtoInfo.append(fee, totalCost);
-        }
-
-        productsList.parentElement.append(rtoInfo);
-
-        // Payment deadline assigned when the order entered RTO
-        const deadlineInfo = document.createElement('p');
-        deadlineInfo.className = 'info-value';
-        deadlineInfo.hidden = !order.rto_payment_deadline;
-
-        if (order.rto_payment_deadline) {
-            const deadline = new Date(order.rto_payment_deadline.replace(' ', 'T'));
-            deadlineInfo.textContent = 'Payment deadline: ' + deadline.toLocaleString('en-GB', {
-                dateStyle: 'medium',
-                timeStyle: 'short'
-            });
-        }
-
-        rtoInfo.append(deadlineInfo);
-
-        // Status of the additional RTO payment
-        const paymentInfo = document.createElement('p');
-        paymentInfo.className = 'info-value';
-        paymentInfo.textContent = 'Checking payment status...';
-
-        const paymentMessage = document.createElement('p');
-        paymentMessage.className = 'text-muted';
-
-        rtoInfo.append(paymentInfo, paymentMessage);
-
-        try {
-            const response = await fetch('api/rto_payment.php?order_id=' + encodeURIComponent(orderId), {
-                method: 'GET',
-                credentials: 'same-origin',
-                cache: 'no-store'
-            });
-
-            const result = await response.json();
-
-            if (!response.ok || !result.ok) {
-                throw new Error(result.error || 'Could not load payment status.');
-            }
-
-            // Use the latest order status returned by the server
-            if (result.data.order_status) {
-                order.status = result.data.order_status;
-                status = STATUS_LABELS[order.status] || order.status;
-            }
-
-            // Once the order leaves RTO Hold, the deadline is only historical
-            if (status !== 'RTO Hold' && status !== 'RTO Expired') {
-                deadlineInfo.hidden = true;
-            }
-
-            const paymentStatus = result.data.payment_status;
-            const deadlineExpired = result.data.deadline_expired === true;
-            const badge = document.createElement('span');
-
-            if (status === 'RTO Expired') {
-                badge.className = 'badge badge-danger';
-                badge.textContent = 'Payment Deadline Expired';
-                paymentMessage.textContent = 'The delivery will not continue. The original payment will not be refunded.';
-
-                const expiredAt = result.data.rto_expired_at || order.rto_expired_at;
-
-                if (expiredAt) {
-                    const expiredDate = new Date(expiredAt.replace(' ', 'T'));
-                    const expirationInfo = document.createElement('p');
-                    expirationInfo.className = 'info-value';
-                    expirationInfo.textContent = 'RTO expired on: ' + expiredDate.toLocaleString('en-GB', {
-                        dateStyle: 'medium',
-                        timeStyle: 'short'
-                    });
-                    rtoInfo.append(expirationInfo);
-                }
-
-            } else if (paymentStatus === 'succeeded') {
-                badge.className = 'badge badge-success';
-                badge.textContent = 'Payment Confirmed';
-                paymentMessage.textContent = status === 'RTO Hold'
-                    ? 'The additional fee has been paid. The courier can resume the delivery.'
-                    : 'The additional fee has been paid.';
-
-            } else if (paymentStatus === 'not_required') {
-                badge.className = 'badge badge-info';
-                badge.textContent = 'No Additional Payment Required';
-                paymentMessage.textContent = status === 'RTO Hold'
-                    ? 'The courier can resume the delivery.'
-                    : '';
-
-            } else if (paymentStatus === 'pending') {
-                badge.className = 'badge badge-warning';
-                badge.textContent = 'Payment Pending';
-                paymentMessage.textContent = 'Waiting for payment confirmation.';
-
-            } else if (deadlineExpired && status === 'RTO Hold') {
-                badge.className = 'badge badge-danger';
-                badge.textContent = 'Payment Deadline Expired';
-                paymentMessage.textContent = 'The payment deadline has ended. The order is awaiting automatic expiration.';
-
-            } else {
-                badge.className = 'badge badge-danger';
-                badge.textContent = 'Awaiting Payment';
-                paymentMessage.textContent = 'Pay the additional fee before the deadline to continue the delivery.';
-            }
-
-            paymentInfo.replaceChildren(badge);
-
-            // New payments are only available before the deadline (WP1/WP4)
-            // Existing pending payments can still be checked after the deadline
-            if (status === 'RTO Hold' &&
-                (paymentStatus === 'pending' ||
-                    (paymentStatus === 'unpaid' && !deadlineExpired))) {
-
-                const paymentLink = document.createElement('a');
-                paymentLink.href = 'my-orders.html';
-                paymentLink.className = 'btn btn-primary btn-small';
-                paymentLink.textContent = deadlineExpired
-                    ? 'Check Payment Status'
-                    : 'Go to Payments';
-                rtoInfo.append(paymentLink);
-            }
-
-        } catch (error) {
-            paymentInfo.textContent = 'Payment status unavailable.';
-        }
+        status = await renderRtoPanel(order, orderId, status);
+        rtoPanel.hidden = false;
     }
 
     // Draws the tracker using the latest order status
@@ -439,8 +259,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     const mapElement = document.getElementById('map');
 
     if (mapElement && typeof createRouteMap === 'function') {
-        createRouteMap('map', originCoords, destinationCoords,
-            escapeHtml(order.origin_address), escapeHtml(order.dest_address));
+        try {
+            const map = createRouteMap('map', originCoords, destinationCoords,
+                escapeHtml(order.origin_address), escapeHtml(order.dest_address));
+
+            requestAnimationFrame(() => map.invalidateSize());
+
+        } catch (error) {
+            mapElement.textContent = 'The delivery map is currently unavailable.';
+        }
     }
 
     /* ---------------------------------------------------------
@@ -574,4 +401,287 @@ function renderStatusSteps(status) {
         element.append(circle, label);
         tracker.append(element);
     });
+}
+
+/* ---------------------------------------------------------
+   RTO PAYMENT PANEL (WP4)
+   Displays the weight discrepancy, additional fee breakdown,
+   payment deadline and direct payment action.
+   --------------------------------------------------------- */
+async function renderRtoPanel(order, orderId, status) {
+    const panel = document.getElementById('rtoPanel');
+    panel.replaceChildren();
+
+    function money(value) {
+        return '€' + Number(value).toFixed(2);
+    }
+
+    function createElement(tag, className, value) {
+        const element = document.createElement(tag);
+
+        if (className) {
+            element.className = className;
+        }
+
+        if (value != null) {
+            element.textContent = value;
+        }
+
+        return element;
+    }
+
+    // Panel heading and payment status
+    const heading = createElement('div', 'rto-panel-heading');
+    const title = createElement('h3', '', 'Return to Origin');
+    const badge = createElement('span', 'badge badge-info', 'Checking payment status...');
+
+    heading.append(title, badge);
+    panel.append(heading);
+
+    const grid = createElement('div', 'rto-panel-grid');
+
+    // Weight discrepancy
+    const weightSection = createElement('div');
+    const declaredWeight = Number(order.declared_weight_kg);
+    const actualWeight = order.real_weight_kg != null
+        ? Number(order.real_weight_kg)
+        : null;
+
+    const difference = actualWeight != null
+        ? Number((actualWeight - declaredWeight).toFixed(3))
+        : null;
+
+    const reason = createElement(
+        'p',
+        'rto-reason',
+        difference > 0
+            ? 'The courier confirmed that the actual parcel weight exceeds the declared weight.'
+            : order.rto_reason || 'Additional delivery adjustment.'
+    );
+
+    const weightGrid = createElement('div', 'rto-weight-grid');
+
+    [
+        ['Declared weight', declaredWeight + ' kg'],
+        ['Actual weight', actualWeight != null ? actualWeight + ' kg' : '—'],
+        ['Difference', difference != null
+            ? (difference > 0 ? '+' : '') + difference + ' kg'
+            : '—']
+    ].forEach(([label, value]) => {
+        const item = createElement('div');
+
+        item.append(
+            createElement('span', 'info-label', label),
+            createElement('strong', '', value)
+        );
+
+        weightGrid.append(item);
+    });
+
+    weightSection.append(reason, weightGrid);
+
+    // Additional payment breakdown
+    const breakdown = createElement('div', 'rto-breakdown');
+    breakdown.append(createElement('h4', '', 'Payment Breakdown'));
+
+    function addBreakdownRow(label, value, total = false) {
+        const row = createElement(
+            'div',
+            'rto-breakdown-row' + (total ? ' rto-breakdown-total' : '')
+        );
+
+        row.append(
+            createElement('span', '', label),
+            createElement('strong', '', value)
+        );
+
+        breakdown.append(row);
+    }
+
+    addBreakdownRow('Original payment', money(order.price));
+
+    if (order.rto_remaining_fee != null && order.rto_distance_adjustment != null) {
+        addBreakdownRow('Weight adjustment', money(order.rto_remaining_fee));
+        addBreakdownRow('Distance adjustment', money(order.rto_distance_adjustment));
+    }
+
+    if (order.rto_extra_fee != null) {
+        addBreakdownRow('Additional fee', money(order.rto_extra_fee), true);
+
+        if (order.total_delivery_cost != null) {
+            addBreakdownRow(
+                'Total adjusted delivery cost',
+                money(order.total_delivery_cost)
+            );
+
+            breakdown.lastElementChild.classList.add('rto-adjusted-total');
+        }
+    }
+
+    grid.append(weightSection, breakdown);
+    panel.append(grid);
+
+    // Payment deadline and available actions
+    const footer = createElement('div', 'rto-panel-footer');
+    const paymentDetails = createElement('div');
+    const deadlineInfo = createElement('strong');
+    const paymentMessage = createElement('p', 'rto-payment-message');
+    const paymentButton = createElement('button', 'btn btn-primary');
+
+    paymentButton.type = 'button';
+    paymentButton.hidden = true;
+
+    paymentDetails.append(deadlineInfo, paymentMessage);
+    footer.append(paymentDetails, paymentButton);
+    panel.append(footer);
+
+    try {
+        const response = await fetch(
+            'api/rto_payment.php?order_id=' + encodeURIComponent(orderId),
+            {
+                method: 'GET',
+                credentials: 'same-origin',
+                cache: 'no-store'
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.ok) {
+            throw new Error(result.error || 'Could not load payment status.');
+        }
+
+        // Use the latest order status returned by the server
+        if (result.data.order_status) {
+            order.status = result.data.order_status;
+            status = STATUS_LABELS[order.status] || order.status;
+        }
+
+        const paymentStatus = result.data.payment_status;
+        const deadlineExpired = result.data.deadline_expired === true ||
+            Number(result.data.deadline_expired) === 1;
+
+        const deadlineValue = result.data.rto_payment_deadline ||
+            order.rto_payment_deadline;
+
+        // Show the payment deadline only when relevant
+        if (deadlineValue && status === 'RTO Hold' &&
+            !['succeeded', 'not_required'].includes(paymentStatus)) {
+
+            const deadline = new Date(deadlineValue.replace(' ', 'T'));
+
+            deadlineInfo.textContent = 'Payment deadline: ' +
+                deadline.toLocaleString('en-GB', {
+                    dateStyle: 'medium',
+                    timeStyle: 'short'
+                });
+        }
+
+        // Adapt the panel to the current payment and delivery status
+        if (status === 'RTO Expired') {
+            title.textContent = 'Return to Origin — Expired';
+            badge.className = 'badge badge-danger';
+            badge.textContent = 'Payment Deadline Expired';
+
+            paymentMessage.textContent = 'The delivery will not continue. The original payment will not be refunded.';
+
+            const expiredAt = result.data.rto_expired_at || order.rto_expired_at;
+
+            if (expiredAt) {
+                deadlineInfo.textContent = 'Expired on: ' +
+                    new Date(expiredAt.replace(' ', 'T')).toLocaleString('en-GB');
+            }
+
+        } else if (status === 'Returned') {
+            title.textContent = 'Return to Origin — Returned';
+            badge.className = 'badge badge-info';
+            badge.textContent = 'Returned';
+
+            paymentMessage.textContent = 'The shipment was returned to its origin.';
+
+        } else if (paymentStatus === 'succeeded') {
+            title.textContent = 'Return to Origin — Payment Confirmed';
+            badge.className = 'badge badge-success';
+            badge.textContent = 'Payment Confirmed';
+
+            paymentMessage.textContent = status === 'RTO Hold'
+                ? 'The additional fee has been paid. The courier can resume the delivery.'
+                : 'The additional fee has been paid.';
+
+        } else if (paymentStatus === 'not_required') {
+            badge.className = 'badge badge-info';
+            badge.textContent = 'No Additional Payment Required';
+
+            paymentMessage.textContent = status === 'RTO Hold'
+                ? 'The courier can resume the delivery.'
+                : '';
+
+        } else if (status === 'RTO Hold' && paymentStatus === 'pending') {
+            title.textContent = 'Additional Payment Required';
+            badge.className = 'badge badge-warning';
+            badge.textContent = 'Payment Pending';
+
+            paymentMessage.textContent = 'An additional payment is awaiting confirmation.';
+
+            paymentButton.textContent = deadlineExpired
+                ? 'Check Payment Status'
+                : 'Continue Payment';
+
+            paymentButton.hidden = false;
+
+        } else if (status === 'RTO Hold' && deadlineExpired) {
+            title.textContent = 'Return to Origin — Deadline Expired';
+            badge.className = 'badge badge-danger';
+            badge.textContent = 'Payment Deadline Expired';
+
+            paymentMessage.textContent = 'The payment deadline has ended. The order is awaiting automatic expiration.';
+
+        } else if (status === 'RTO Hold' && paymentStatus === 'unpaid') {
+            title.textContent = 'Additional Payment Required';
+            badge.className = 'badge badge-warning';
+            badge.textContent = 'Awaiting Payment';
+
+            paymentMessage.textContent = 'Pay the additional fee before the deadline to continue the delivery.';
+
+            paymentButton.textContent = 'Pay ' + money(order.rto_extra_fee);
+            paymentButton.hidden = false;
+
+        } else {
+            badge.className = 'badge badge-info';
+            badge.textContent = 'RTO History';
+        }
+
+        // Reuse the shared payment system (WP1)
+        paymentButton.addEventListener('click', async () => {
+            paymentButton.disabled = true;
+
+            try {
+                // Expired pending payments are checked through My Orders
+                if (deadlineExpired) {
+                    window.location.href = 'my-orders.html';
+                    return;
+                }
+
+                const payment = await CMSPayments.startPayment(
+                    Number(orderId),
+                    'rto_adjustment'
+                );
+
+                if (payment.status === 'succeeded') {
+                    window.location.reload();
+                }
+
+            } catch (error) {
+                paymentMessage.textContent = error.message;
+                paymentButton.disabled = false;
+            }
+        });
+
+    } catch (error) {
+        badge.className = 'badge badge-warning';
+        badge.textContent = 'Payment Status Unavailable';
+        paymentMessage.textContent = error.message;
+    }
+
+    return status;
 }
