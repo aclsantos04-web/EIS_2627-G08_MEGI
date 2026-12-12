@@ -213,13 +213,63 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const reason = document.createElement('p');
         reason.className = 'info-value';
-        reason.textContent = order.rto_reason || 'Additional delivery adjustment';
 
-        const fee = document.createElement('p');
-        fee.className = 'info-value';
-        fee.textContent = 'Additional fee: €' + Number(order.rto_extra_fee || 0).toFixed(2);
+        // Displays the original weight discrepancy without implying
+        // that the order is still on hold after the payment
+        if (order.real_weight_kg != null &&
+            Number(order.real_weight_kg) > Number(order.declared_weight_kg)) {
 
-        rtoInfo.append(title, reason, fee);
+            reason.textContent = 'Actual weight (' +
+                Number(order.real_weight_kg) + ' kg) exceeds declared weight (' +
+                Number(order.declared_weight_kg) + ' kg).';
+
+        } else {
+            reason.textContent = order.rto_reason || 'Additional delivery adjustment';
+        }
+
+        rtoInfo.append(title, reason);
+
+        // Breakdown of the additional RTO fee
+        if (order.rto_extra_fee != null) {
+
+            const originalPrice = document.createElement('p');
+            originalPrice.className = 'info-value';
+            originalPrice.textContent = 'Original payment: €' + Number(order.price).toFixed(2);
+
+            rtoInfo.append(originalPrice);
+
+            if (order.rto_remaining_fee != null && order.rto_distance_adjustment != null) {
+
+                const weightAdjustment = document.createElement('p');
+                weightAdjustment.className = 'info-value';
+                weightAdjustment.textContent = 'Weight adjustment: €' +
+                    Number(order.rto_remaining_fee).toFixed(2);
+
+                const distanceAdjustment = document.createElement('p');
+                distanceAdjustment.className = 'info-value';
+                distanceAdjustment.textContent = 'Distance adjustment: €' +
+                    Number(order.rto_distance_adjustment).toFixed(2);
+
+                rtoInfo.append(weightAdjustment, distanceAdjustment);
+            }
+
+            const fee = document.createElement('p');
+            fee.className = 'info-value';
+
+            const feeLabel = document.createElement('strong');
+            feeLabel.textContent = 'Additional fee: €' +
+                Number(order.rto_extra_fee).toFixed(2);
+
+            fee.append(feeLabel);
+
+            const totalCost = document.createElement('p');
+            totalCost.className = 'text-muted';
+            totalCost.textContent = 'Total delivery cost after adjustment: €' +
+                Number(order.total_delivery_cost).toFixed(2);
+
+            rtoInfo.append(fee, totalCost);
+        }
+
         productsList.parentElement.append(rtoInfo);
 
         // Payment deadline assigned when the order entered RTO
@@ -266,6 +316,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 status = STATUS_LABELS[order.status] || order.status;
             }
 
+            // Once the order leaves RTO Hold, the deadline is only historical
+            if (status !== 'RTO Hold' && status !== 'RTO Expired') {
+                deadlineInfo.hidden = true;
+            }
+
             const paymentStatus = result.data.payment_status;
             const deadlineExpired = result.data.deadline_expired === true;
             const badge = document.createElement('span');
@@ -298,6 +353,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             } else if (paymentStatus === 'not_required') {
                 badge.className = 'badge badge-info';
                 badge.textContent = 'No Additional Payment Required';
+                paymentMessage.textContent = status === 'RTO Hold'
+                    ? 'The courier can resume the delivery.'
+                    : '';
 
             } else if (paymentStatus === 'pending') {
                 badge.className = 'badge badge-warning';
@@ -336,6 +394,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             paymentInfo.textContent = 'Payment status unavailable.';
         }
     }
+
+    // Draws the tracker using the latest order status
+    renderStatusSteps(status);
 
     details.hidden = false;
     trackerContainer.hidden = false;

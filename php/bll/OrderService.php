@@ -287,6 +287,43 @@ class OrderService
 
         $order['products'] = $this->orderDAO->getOrderProducts($orderId);
 
+        // ---------- Detalhes do encargo adicional de RTO ----------
+
+        if ($order['rto_extra_fee'] !== null) {
+
+            $extraFee = (float) $order['rto_extra_fee'];
+
+            // Custo total da entrega após o ajuste
+            $order['total_delivery_cost'] = round(
+                (float) $order['price'] + $extraFee, 2
+            );
+
+            $order['rto_remaining_fee'] = null;
+            $order['rto_distance_adjustment'] = null;
+
+            if ($order['real_weight_kg'] !== null) {
+
+                // Consulta a tarifa original da encomenda
+                $pricing = $this->pricingService->calculatePrice(
+                    (float) $order['distance_km'],
+                    (float) $order['real_weight_kg'],
+                    (float) $order['declared_volume_m3'],
+                    (int) $order['tariff_id']
+                );
+
+                // Calcula o encargo de distância com base na tarifa original
+                $distanceAdjustment = round(
+                    (float) $order['distance_km'] * $pricing['rate_km'], 2
+                );
+
+                // Utiliza o encargo guardado para manter o valor original cobrado
+                if ($distanceAdjustment <= $extraFee) {
+                    $order['rto_remaining_fee'] = round($extraFee - $distanceAdjustment, 2);
+                    $order['rto_distance_adjustment'] = $distanceAdjustment;
+                }
+            }
+        }
+
         return $order;
     }
 
