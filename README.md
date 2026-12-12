@@ -102,3 +102,24 @@ A FLOW TO TRY
    then receive offers too.
 5. Weigh a parcel above its declared weight to see the RTO hold, the client's
    payment screen and the courier's "Set aside" list.
+
+
+OPTIONAL RTO BACKGROUND MAINTENANCE (WP4)
+----------------------------------------
+
+By default, RTO maintenance runs during authenticated requests
+to the CMS, without requiring additional server configuration.
+
+For independent periodic execution, the maintenance script
+can be run from the command line:
+
+    php scripts/rto_maintenance.php
+
+The script can be scheduled every minute using Windows Task
+Scheduler or cron on macOS/Linux.
+
+MySQL must be running. The existing maintenance lock prevents
+simultaneous executions from processing the same orders.
+
+This configuration is optional. The CMS continues to check
+RTO deadlines during normal website usage.
