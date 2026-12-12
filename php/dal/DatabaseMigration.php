@@ -11,7 +11,7 @@
 
 class DatabaseMigration
 {
-    private const VERSION = 2;
+    private const VERSION = 3;
 
     public static function migrate(PDO $db): void
     {
@@ -38,14 +38,18 @@ class DatabaseMigration
 
         try {
             // Confirma novamente a versão após obter o bloqueio
-            if (self::getVersion($db) < self::VERSION) {
-                self::migrateRto($db);
+            $version = self::getVersion($db);
 
-                $stmt = $db->prepare("
-                    INSERT INTO schema_migration (version)
-                    VALUES (?)
-                ");
-                $stmt->execute([self::VERSION]);
+            if ($version < 2) {
+                self::migrateRto($db);
+                self::registerVersion($db, 2);
+            }
+
+            if ($version < 3) {
+                self::migratePayments($db);
+                self::migrateRoutes($db);
+                self::migrateDispatch($db);
+                self::registerVersion($db, 3);
             }
         } finally {
             $stmt = $db->prepare("SELECT RELEASE_LOCK(?)");
@@ -62,8 +66,20 @@ class DatabaseMigration
         ")->fetchColumn();
     }
 
+    // Regista uma migração após a sua execução com sucesso
+    private static function registerVersion(PDO $db, int $version): void
+    {
+        $stmt = $db->prepare("
+            INSERT INTO schema_migration (version)
+            VALUES (?)
+        ");
+
+        $stmt->execute([$version]);
+    }
+
+
     /* ========================================================
-       MIGRAÇÃO — RTO PAYMENT DEADLINE (WP4)
+       MIGRAÇÃO 2 — RTO PAYMENT DEADLINE (WP4)
        ======================================================== */
 
     private static function migrateRto(PDO $db): void
@@ -122,12 +138,7 @@ class DatabaseMigration
         }
 
         // Cria um índice para facilitar a identificação de prazos expirados
-        $index = $db->query("
-            SHOW INDEX FROM orders
-            WHERE Key_name = 'idx_order_rto_deadline'
-        ")->fetch();
-
-        if (!$index) {
+        if (!self::indexExists($db, 'orders', 'idx_order_rto_deadline')) {
             $db->exec("
                 ALTER TABLE orders
                 ADD INDEX idx_order_rto_deadline (status, rto_payment_deadline)
@@ -144,6 +155,79 @@ class DatabaseMigration
         ");
     }
 
+
+    /* ========================================================
+       MIGRAÇÃO 3 — PAGAMENTOS, ROTAS E DISPATCH
+       ======================================================== */
+
+    // Atualiza a estrutura dos pagamentos (WP1)
+    private static function migratePayments(PDO $db): void
+    {
+        // Guarda o endereço da página de pagamento do MockGateway
+        if (!self::columnExists($db, 'payment', 'checkout_url')) {
+            $db->exec("
+                ALTER TABLE payment
+                ADD COLUMN checkout_url VARCHAR(500)
+                AFTER gateway_reference
+            ");
+        }
+    }
+
+    // Atualiza as restrições e os índices das rotas (WP2)
+    private static function migrateRoutes(PDO $db): void
+    {
+        // Identifica o courier apenas enquanto a rota está ativa
+        if (!self::columnExists($db, 'route', 'active_courier_id')) {
+            $db->exec("
+                ALTER TABLE route
+                ADD COLUMN active_courier_id INT UNSIGNED AS
+                    (IF(status IN ('initiated', 'in_progress'), courier_id, NULL))
+                    STORED
+            ");
+        }
+
+        // Garante que cada courier só pode ter uma rota ativa
+        if (!self::indexExists($db, 'route', 'uq_route_one_active')) {
+            $db->exec("
+                ALTER TABLE route
+                ADD UNIQUE KEY uq_route_one_active (active_courier_id)
+            ");
+        }
+
+        // Facilita a consulta das rotas por courier e estado
+        if (!self::indexExists($db, 'route', 'idx_route_courier_status')) {
+            $db->exec("
+                ALTER TABLE route
+                ADD INDEX idx_route_courier_status (courier_id, status)
+            ");
+        }
+
+        // Impede que a mesma tentativa de entrega esteja em várias rotas
+        if (!self::indexExists($db, 'route_stop', 'uq_stop_order_attempt')) {
+            $db->exec("
+                ALTER TABLE route_stop
+                ADD UNIQUE KEY uq_stop_order_attempt (order_id, attempt_no)
+            ");
+        }
+    }
+
+    // Atualiza os índices das propostas de entrega (WP3)
+    private static function migrateDispatch(PDO $db): void
+    {
+        // Facilita a consulta das propostas por encomenda e resposta
+        if (!self::indexExists($db, 'dispatch_proposal', 'idx_proposal_order_response')) {
+            $db->exec("
+                ALTER TABLE dispatch_proposal
+                ADD INDEX idx_proposal_order_response (order_id, response)
+            ");
+        }
+    }
+
+
+    /* ========================================================
+       MÉTODOS AUXILIARES
+       ======================================================== */
+
     // Verifica se uma coluna já existe numa determinada tabela
     private static function columnExists(PDO $db, string $table, string $column): bool
     {
@@ -154,7 +238,24 @@ class DatabaseMigration
               AND TABLE_NAME = ?
               AND COLUMN_NAME = ?
         ");
+
         $stmt->execute([$table, $column]);
+
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    // Verifica se um índice já existe numa determinada tabela
+    private static function indexExists(PDO $db, string $table, string $index): bool
+    {
+        $stmt = $db->prepare("
+            SELECT COUNT(*)
+            FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = ?
+              AND INDEX_NAME = ?
+        ");
+
+        $stmt->execute([$table, $index]);
 
         return (int) $stmt->fetchColumn() > 0;
     }
