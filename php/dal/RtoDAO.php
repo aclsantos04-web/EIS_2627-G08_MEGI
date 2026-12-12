@@ -172,8 +172,9 @@ class RtoDAO
         return $stmt->rowCount() === 1;
     }
 
-    // Calcula o peso e volume das encomendas ainda não resolvidas
-    public function getRemainingLoad(int $routeId): array
+    // Calcula a carga restante da rota, incluindo apenas a encomenda
+    // em RTO que o courier pretende retomar
+    public function getRemainingLoad(int $routeId, int $orderId): array
     {
         $sql = "
             SELECT
@@ -185,11 +186,14 @@ class RtoDAO
                 AND o.attempt = rs.attempt_no
             WHERE rs.route_id = ?
               AND rs.delivered_at IS NULL
-              AND o.status IN ('initiated', 'in_progress', 'rto_hold')
+              AND (
+                  o.status IN ('initiated', 'in_progress')
+                  OR (o.status = 'rto_hold' AND o.order_id = ?)
+              )
         ";
 
         $stmt = $this->db->prepare($sql);
-        $stmt->execute([$routeId]);
+        $stmt->execute([$routeId, $orderId]);
 
         return $stmt->fetch();
     }

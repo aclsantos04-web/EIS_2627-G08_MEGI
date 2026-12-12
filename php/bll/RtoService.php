@@ -196,8 +196,8 @@ class RtoService
             }
 
             // A rota ainda está ativa: a encomenda volta a essa rota
-            // Verifica se o veículo suporta a carga após a pesagem
-            $this->validateVehicleCapacity($routeId);
+            // Verifica se o veículo suporta a carga após reintegrar esta encomenda
+            $this->validateVehicleCapacity($routeId, $orderId);
 
             // Repõe o estado da encomenda de acordo com o estado atual da rota
             $newStatus = $order['route_status'] === 'initiated'
@@ -312,7 +312,7 @@ class RtoService
        VALIDAR CAPACIDADE DO VEÍCULO
        ======================================================== */
 
-    private function validateVehicleCapacity(int $routeId): void
+    private function validateVehicleCapacity(int $routeId, int $orderId): void
     {
         $vehicle = $this->rtoDAO->getVehicleCapacity($routeId);
 
@@ -322,14 +322,22 @@ class RtoService
             return;
         }
 
-        $load = $this->rtoDAO->getRemainingLoad($routeId);
+        // Inclui a carga ativa e a encomenda que vai ser retomada,
+        // excluindo as restantes encomendas em RTO Hold
+        $load = $this->rtoDAO->getRemainingLoad($routeId, $orderId);
 
         if ((float) $load['weight_kg'] > (float) $vehicle['max_weight_kg']) {
-            throw new DomainException('The actual load exceeds the vehicle weight capacity.', 409);
+            throw new DomainException(
+                'The actual load exceeds the vehicle weight capacity. Complete the other deliveries first or resume this order on a new route after the current route ends.',
+                409
+            );
         }
 
         if ((float) $load['volume_m3'] > (float) $vehicle['max_vol_m3']) {
-            throw new DomainException('The actual load exceeds the vehicle volume capacity.', 409);
+            throw new DomainException(
+                'The actual load exceeds the vehicle volume capacity. Complete the other deliveries first or resume this order on a new route after the current route ends.',
+                409
+            );
         }
     }
 }
