@@ -261,15 +261,27 @@ class RtoService
                     continue;
                 }
 
-                // Verifica se o cliente já pagou ou tem um pagamento pendente
+                // Bloqueia os pagamentos associados à encomenda
                 $payments = $this->paymentDAO->getByOrderAndPurposeForUpdate(
                     $orderId, 'rto_adjustment'
                 );
 
-                if (
-                    $this->isAdjustmentPaid($order, $payments) ||
-                    $this->hasPendingPayment($payments)
-                ) {
+                // Preserva as encomendas cujo encargo adicional já foi pago
+                if ($this->isAdjustmentPaid($order, $payments)) {
+                    $this->db->commit();
+                    continue;
+                }
+
+                // Invalida pagamentos locais sem referência do gateway
+                $this->rtoDAO->failUninitializedPayments($orderId);
+
+                // Consulta novamente os pagamentos após a atualização
+                $payments = $this->paymentDAO->getByOrderAndPurposeForUpdate(
+                    $orderId, 'rto_adjustment'
+                );
+
+                // Preserva pagamentos externos que ainda aguardam confirmação
+                if ($this->hasPendingPayment($payments)) {
                     $this->db->commit();
                     continue;
                 }

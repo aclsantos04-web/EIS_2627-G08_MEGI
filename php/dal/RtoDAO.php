@@ -48,10 +48,32 @@ class RtoDAO
               AND p.purpose = 'rto_adjustment'
               AND p.status = 'pending'
               AND p.gateway_reference IS NOT NULL
+              AND p.gateway_reference <> ''
             ORDER BY p.payment_id
         ";
 
         return $this->db->query($sql)->fetchAll();
+    }
+
+    // Invalida os pagamentos locais que não possuem referência do gateway
+    // após terminar o prazo de pagamento da encomenda
+    public function failUninitializedPayments(int $orderId): void
+    {
+        $sql = "
+            UPDATE payment p
+            INNER JOIN orders o
+                ON o.order_id = p.order_id
+            SET p.status = 'failed'
+            WHERE p.order_id = ?
+              AND p.purpose = 'rto_adjustment'
+              AND p.status = 'pending'
+              AND (p.gateway_reference IS NULL OR p.gateway_reference = '')
+              AND o.status = 'rto_hold'
+              AND o.rto_payment_deadline <= CURRENT_TIMESTAMP
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$orderId]);
     }
 
 
