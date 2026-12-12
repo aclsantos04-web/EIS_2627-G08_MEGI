@@ -1084,3 +1084,20 @@ select.invalid {
         grid-template-columns: 1fr;
     }
 }
+
+/* RTO Hold status in the delivery tracker */
+.status-tracker {
+    max-width: 760px;
+}
+
+.step.warning .step-circle {
+    background-color: var(--warning);
+    border-color: var(--warning);
+    color: #fff;
+    box-shadow: 0 0 0 4px var(--warning-bg);
+}
+
+.step.warning .step-label {
+    color: var(--warning);
+    font-weight: 700;
+}

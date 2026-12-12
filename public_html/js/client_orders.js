@@ -340,13 +340,16 @@ function renderStatusSteps(status) {
 
     } else if (status === 'RTO Hold') {
         steps = [
+            { label: 'Pending Payment', state: 'completed', mark: '✓' },
             { label: 'Paid', state: 'completed', mark: '✓' },
-            { label: 'RTO Hold', state: 'cancelled', mark: '!' },
-            { label: 'Completed', state: '', mark: '3' }
+            { label: 'Initiated', state: 'completed', mark: '✓' },
+            { label: 'RTO Hold', state: 'warning', mark: '!' },
+            { label: 'In Progress', state: '', mark: '5' },
+            { label: 'Completed', state: '', mark: '6' }
         ];
 
-        line.style.width = '50%';
-        line.style.backgroundColor = 'var(--danger)';
+        line.style.width = '60%';
+        line.style.backgroundColor = 'var(--warning)';
 
     } else if (status === 'RTO Expired') {
         steps = [
