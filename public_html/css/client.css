@@ -1101,3 +1101,178 @@ select.invalid {
     color: var(--warning);
     font-weight: 700;
 }
+
+/* ---------------------------------------------------------
+   ORDER DETAILS — VISUAL REFINEMENTS
+   --------------------------------------------------------- */
+
+/* Remove the duplicated top border */
+#orderDetails .card,
+.status-tracker-container {
+    border-top: 1px solid var(--border);
+}
+
+/* Compact two-column layout */
+#orderDetails {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-areas:
+        "overview map"
+        "products map"
+        "pod pod";
+    grid-template-rows: auto 1fr auto;
+    align-items: stretch;
+}
+
+#orderDetails .order-info-card {
+    grid-area: overview;
+}
+
+#orderDetails .map-container-card {
+    grid-area: map;
+}
+
+#orderDetails .order-products-card {
+    grid-area: products;
+}
+
+#orderDetails .order-pod-card {
+    grid-area: pod;
+}
+
+.delivery-summary-grid {
+    border-bottom: 0;
+    padding-bottom: 0;
+}
+
+/* Map and delivery addresses */
+#orderDetails #map {
+    flex: 1;
+    min-height: 380px;
+}
+
+.map-address-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 16px;
+}
+
+.map-address-grid .delivery-address {
+    padding: 6px 12px;
+}
+
+/* Compact product cards */
+.order-products-table table,
+.order-products-table tbody {
+    display: block;
+}
+
+.order-products-table thead {
+    display: none;
+}
+
+.order-products-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 12px;
+    margin-bottom: 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+.order-products-table td {
+    border: 0;
+    padding: 0;
+    overflow-wrap: anywhere;
+}
+
+.order-products-table td:first-child {
+    grid-column: 1 / -1;
+}
+
+.order-products-table td:not(:first-child)::before {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 3px;
+}
+
+.order-products-table td:nth-child(2)::before {
+    content: "Category";
+}
+
+.order-products-table td:nth-child(3)::before {
+    content: "Quantity";
+}
+
+.order-products-table td:nth-child(4)::before {
+    content: "Unit weight";
+}
+
+.order-products-table td:nth-child(5)::before {
+    content: "Unit volume";
+}
+
+.cargo-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 12px;
+}
+
+.cargo-summary > div {
+    min-width: 0;
+}
+
+/* RTO warning colours, matching the existing alerts */
+#rtoPanel {
+    background-color: var(--warning-bg);
+    border: 1px solid var(--warning);
+}
+
+#rtoPanel::before {
+    display: none;
+}
+
+#rtoPanel .rto-panel-heading h3 {
+    color: var(--warning);
+}
+
+#rtoPanel .rto-weight-grid > div {
+    background: rgba(255, 255, 255, 0.6);
+}
+
+#rtoPanel .rto-weight-grid > div:last-child {
+    color: var(--warning);
+    background: rgba(217, 154, 54, 0.15);
+}
+
+#rtoPanel .rto-breakdown-total {
+    color: var(--warning);
+}
+
+/* Responsive layout */
+@media (max-width: 900px) {
+    #orderDetails {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas:
+            "overview"
+            "map"
+            "products"
+            "pod";
+        grid-template-rows: auto;
+    }
+
+    #orderDetails #map {
+        min-height: 300px;
+        height: 300px;
+    }
+}
+
+@media (max-width: 480px) {
+    .map-address-grid {
+        grid-template-columns: 1fr;
+    }
+}

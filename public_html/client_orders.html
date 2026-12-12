@@ -89,15 +89,23 @@
                         </div>
                     </div>
 
-                    <div class="delivery-address origin-address">
-                        <span class="info-label">Origin</span>
-                        <p class="info-value" id="originValue"></p>
-                    </div>
+                <!-- Mapa Leaflet -->
+                <section class="card map-container-card">
+                    <h3>Delivery Route</h3>
+                    <div id="map"></div>
 
-                    <div class="delivery-address destination-address">
-                        <span class="info-label">Destination</span>
-                        <p class="info-value" id="destinationValue"></p>
+                    <div class="map-address-grid">
+                        <div class="delivery-address origin-address">
+                            <span class="info-label">Origin</span>
+                            <p class="info-value" id="originValue"></p>
+                        </div>
+
+                        <div class="delivery-address destination-address">
+                            <span class="info-label">Destination</span>
+                            <p class="info-value" id="destinationValue"></p>
+                        </div>
                     </div>
+                </section>
 
                     <div class="info-group" id="notesGroup" hidden>
                         <span class="info-label">Delivery notes</span>
