@@ -152,8 +152,6 @@
 
         .order-move { display: flex; gap: 6px; }
         .order-move .btn { flex: 1; }
-
-        .rto-box { border-top: 1px solid var(--border); padding-top: 10px; font-size: 14px; }
  
         /* ---------- Route dashboard layout ---------- */
 
@@ -714,11 +712,7 @@
             max-width: 420px;
             box-sizing: border-box;
             min-width: 0;
-        }
-
-        #heldOrders .order-card {
-            width: 100%;
-            max-width: 420px;
+            padding: 18px 22px;
         }
 
         #heldOrders .order-card-head {
@@ -745,6 +739,9 @@
         }
 
         .rto-box {
+            border-top: 1px solid var(--border);
+            padding-top: 10px;
+            font-size: 14px;
             display: flex;
             flex-direction: column;
             gap: 12px;
@@ -753,7 +750,7 @@
         .rto-details-row {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 12px;
+            gap: 8px 24px;
             align-items: start;
         }
 
@@ -796,17 +793,9 @@
             margin-top: 16px;
         }
 
-        #heldOrders .order-card {
-            padding: 18px 22px;
-        }
-
         #heldOrders .order-meta {
             margin-bottom: 8px;
-        }
-
-        .rto-details-row {
-            gap: 8px 24px;
-        }        
+        }     
 
         .rto-actions:not(:has(button:not([hidden]))) {
             display: none;
