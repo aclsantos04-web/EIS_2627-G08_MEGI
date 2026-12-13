@@ -81,7 +81,7 @@ function createExpiryCell(vehicle, docType) {
     const cell = document.createElement("td");
 
     if (!shown.date) {
-        cell.textContent = "—";
+        cell.append(createBadge("Missing document", "danger"));
         return cell;
     }
 

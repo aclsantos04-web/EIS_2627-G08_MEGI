@@ -294,6 +294,32 @@ class VehicleService
                 );
             }
 
+            // Both documents must be available before approving a vehicle
+            if ($decision === 'approved') {
+                $documents = $this->documentDAO->getByVehicleIds([$vehicleId]);
+
+                foreach (self::DOC_TYPES as $docType) {
+                    $validDocument = false;
+
+                    foreach ($documents as $document) {
+                        if ($document['doc_type'] === $docType &&
+                            in_array($document['review_status'], ['pending', 'validated'], true) &&
+                            $document['expiry_date'] >= date('Y-m-d')) {
+
+                            $validDocument = true;
+                            break;
+                        }
+                    }
+
+                    if (!$validDocument) {
+                        throw new DomainException(
+                            'A valid ' . $docType . ' document is required before approving this vehicle.',
+                            409
+                        );
+                    }
+                }
+            }            
+            
             // A vehicle out on a delivery cannot be taken off the road mid-route
             if ($decision === 'disapproved' &&
                 $this->vehicleDAO->hasActiveRoute($vehicleId)) {

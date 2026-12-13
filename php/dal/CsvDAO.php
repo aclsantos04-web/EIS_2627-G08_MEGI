@@ -126,7 +126,16 @@ class CsvDAO
                 o.price,
                 o.status,
                 COALESCE(o.notes, '')   AS notes,
-                o.created_at
+                o.created_at,
+                (
+                    SELECT GROUP_CONCAT(
+                        CONCAT(ol.product_id, ':', ol.quantity)
+                        ORDER BY ol.product_id
+                        SEPARATOR ';'
+                    )
+                    FROM order_line ol
+                    WHERE ol.order_id = o.order_id
+                ) AS products
             FROM orders o
             INNER JOIN `user` u
                 ON u.user_id = o.client_id
@@ -180,62 +189,14 @@ class CsvDAO
     {
         $existing = $this->findUserByUsernameOrEmail($data['username'], $data['email']);
 
+        // Prevent CSV imports from modifying existing accounts
         if ($existing !== null) {
-            if (!empty($data['nif']) && $this->nifExistsForOtherUser($data['nif'], (int) $existing['user_id'])) {
-                throw new InvalidArgumentException("NIF '{$data['nif']}' is already assigned to another account.");
-            }
-
-            if (!empty($data['password_hash'])) {
-                $stmt = $this->db->prepare("
-                    UPDATE `user`
-                    SET username       = :username,
-                        email          = :email,
-                        name           = :name,
-                        phone          = :phone,
-                        nif            = :nif,
-                        role           = :role,
-                        account_status = :status,
-                        password_hash  = :password_hash
-                    WHERE user_id = :user_id
-                ");
-                $stmt->execute([
-                    ':username'      => $data['username'],
-                    ':email'         => $data['email'],
-                    ':name'          => $data['name'],
-                    ':phone'         => $data['phone'],
-                    ':nif'           => $data['nif'],
-                    ':role'          => $data['role'],
-                    ':status'        => $data['account_status'],
-                    ':password_hash' => $data['password_hash'],
-                    ':user_id'       => (int) $existing['user_id']
-                ]);
-            } else {
-                $stmt = $this->db->prepare("
-                    UPDATE `user`
-                    SET username       = :username,
-                        email          = :email,
-                        name           = :name,
-                        phone          = :phone,
-                        nif            = :nif,
-                        role           = :role,
-                        account_status = :status
-                    WHERE user_id = :user_id
-                ");
-                $stmt->execute([
-                    ':username' => $data['username'],
-                    ':email'    => $data['email'],
-                    ':name'     => $data['name'],
-                    ':phone'    => $data['phone'],
-                    ':nif'      => $data['nif'],
-                    ':role'     => $data['role'],
-                    ':status'   => $data['account_status'],
-                    ':user_id'  => (int) $existing['user_id']
-                ]);
-            }
-
-            return 'updated';
+            throw new DomainException(
+                'This username or email is already registered.',
+                409
+            );
         }
-
+        
         if (!empty($data['nif']) && $this->nifExistsForOtherUser($data['nif'], null)) {
             throw new InvalidArgumentException("NIF '{$data['nif']}' is already assigned to another account.");
         }

@@ -7,8 +7,7 @@
  */
 
 require_once __DIR__ . '/../dal/CsvDAO.php';
-require_once __DIR__ . '/PricingService.php';
-require_once __DIR__ . '/DispatchService.php';
+require_once __DIR__ . '/OrderService.php';
 
 class CsvService
 {
@@ -66,7 +65,7 @@ class CsvService
                     'origin_address', 'origin_lat', 'origin_long',
                     'dest_address', 'dest_lat', 'dest_long',
                     'distance_km', 'declared_weight_kg', 'declared_volume_m3',
-                    'price', 'status', 'notes', 'created_at'
+                    'price', 'status', 'notes', 'created_at', 'products'
                 ];
                 $rows = $this->csvDAO->exportOrders();
                 break;
@@ -280,10 +279,8 @@ class CsvService
             }
         }
 
-        $status = strtolower($row['account_status'] ?? 'active');
-        if (!in_array($status, ['pending', 'active', 'rejected'], true)) {
-            throw new InvalidArgumentException("Invalid account_status '{$status}'.");
-        }
+        // Follow the normal account approval workflow
+        $status = $role === 'client' ? 'active' : 'pending';
 
         $phone = ($row['phone'] ?? '') !== '' ? $row['phone'] : null;
         $nif   = ($row['nif'] ?? '') !== '' ? $row['nif'] : null;
@@ -293,15 +290,23 @@ class CsvService
         }
 
         $plainPassword = $row['password'] ?? '';
-        $existing = $this->csvDAO->findUserByUsernameOrEmail($username, $email);
 
-        $passwordHash = null;
-        if ($plainPassword !== '') {
-            $passwordHash = password_hash($plainPassword, PASSWORD_DEFAULT);
-        } elseif ($existing === null) {
-            $passwordHash = password_hash('Cms12345!', PASSWORD_DEFAULT);
+        // Require an explicit password for every imported account
+        if (trim($plainPassword) === '' ||
+            mb_strlen($plainPassword) < 8 ||
+            strlen($plainPassword) > 72 ||
+            str_contains($plainPassword, "\0")) {
+
+            throw new InvalidArgumentException(
+                'Password must contain at least 8 characters and no more than 72 bytes.'
+            );
         }
 
+        $passwordHash = password_hash(
+            $plainPassword,
+            PASSWORD_DEFAULT
+        );
+        
         return $this->csvDAO->upsertUser([
             'username'       => $username,
             'email'          => $email,
@@ -388,124 +393,83 @@ class CsvService
         ], $adminUserId);
     }
 
-    private function importOrderRow(array $row): string
+     private function importOrderRow(array $row): string
     {
-        $clientIdent   = $row['client_username'] ?? ($row['client_id'] ?? '');
-        $originAddress = $row['origin_address'] ?? '';
-        $destAddress   = $row['dest_address'] ?? '';
+        $clientIdent = $row['client_username'] ?? ($row['client_id'] ?? '');
 
-        if ($clientIdent === '' || $originAddress === '' || $destAddress === '') {
-            throw new InvalidArgumentException("Missing required columns (client_username, origin_address, dest_address).");
+        if ($clientIdent === '') {
+            throw new InvalidArgumentException('Client is required.');
         }
 
-        // Re-importing an exported file must not duplicate its orders
-        if (($row['order_id'] ?? '') !== '' && $this->csvDAO->orderExists((int) $row['order_id'])) {
+        // Re-importing an exported file must not duplicate existing orders
+        if (($row['order_id'] ?? '') !== '' &&
+            $this->csvDAO->orderExists((int) $row['order_id'])) {
+
             throw new InvalidArgumentException("Order #{$row['order_id']} already exists.");
         }
 
         $clientId = $this->csvDAO->findClientId($clientIdent);
+
         if ($clientId === null) {
             throw new InvalidArgumentException("Client '{$clientIdent}' not found.");
         }
 
-        $deliveryType = $this->csvDAO->findDeliveryType($row['delivery_type'] ?? ($row['dtype_id'] ?? ''));
+        $deliveryType = $this->csvDAO->findDeliveryType(
+            $row['delivery_type'] ?? ($row['dtype_id'] ?? '')
+        );
+
         if ($deliveryType === null) {
-            throw new InvalidArgumentException("Delivery type not found in database.");
+            throw new InvalidArgumentException('Delivery type not found.');
         }
 
-        $tariff = $this->csvDAO->getActiveTariff();
-        if ($tariff === null) {
-            throw new InvalidArgumentException("No active tariff found in database.");
-        }
-
-        // GPS coordinates are required (Leaflet map and WP3 dispatch use them)
-        foreach (['origin_lat', 'origin_long', 'dest_lat', 'dest_long'] as $column) {
+        // Validate coordinates and distance before converting them
+        foreach (['origin_lat', 'origin_long', 'dest_lat', 'dest_long', 'distance_km'] as $column) {
             if (!is_numeric($row[$column] ?? '')) {
                 throw new InvalidArgumentException("Missing or invalid {$column}.");
             }
         }
 
-        $originLat  = (float) $row['origin_lat'];
-        $originLong = (float) $row['origin_long'];
-        $destLat    = (float) $row['dest_lat'];
-        $destLong   = (float) $row['dest_long'];
+        // Products use the format product_id:quantity;product_id:quantity
+        $productList = trim($row['products'] ?? '');
 
-        if (abs($originLat) > 90 || abs($destLat) > 90 || abs($originLong) > 180 || abs($destLong) > 180) {
-            throw new InvalidArgumentException("Coordinates out of range.");
+        if ($productList === '') {
+            throw new InvalidArgumentException('At least one product is required.');
         }
 
-        // Validate numeric shipment measurements
-        foreach (['distance_km', 'declared_weight_kg', 'declared_volume_m3'] as $column) {
-            if (!is_numeric($row[$column] ?? '')) {
-                throw new InvalidArgumentException("Missing or invalid {$column}.");
+        $products = [];
+
+        foreach (explode(';', $productList) as $entry) {
+            $entry = trim($entry);
+
+            if (!preg_match('/^([1-9][0-9]*):([1-9][0-9]*)$/D', $entry, $matches)) {
+                throw new InvalidArgumentException(
+                    'Invalid products format. Use product_id:quantity.'
+                );
             }
-        }
-        
-        $distanceKm = round((float) ($row['distance_km'] ?? 0), 2);
-        $weightKg   = round((float) ($row['declared_weight_kg'] ?? 0), 3);
-        $volumeM3   = round((float) ($row['declared_volume_m3'] ?? 0), 4);
-        
-        if ($distanceKm <= 0 || $weightKg <= 0 || $volumeM3 <= 0) {
-            throw new InvalidArgumentException("distance_km, declared_weight_kg, and declared_volume_m3 must all be > 0.");
+
+            $products[] = [
+                'product_id' => $matches[1],
+                'quantity' => $matches[2]
+            ];
         }
 
-        // Validate the distance against the origin and destination
-        $straightKm = DispatchService::distanceKm(
-            $originLat,
-            $originLong,
-            $destLat,
-            $destLong
+        // Reuse the normal order creation workflow
+        $orderService = new OrderService();
+
+        $orderService->createOrder(
+            $clientId,
+            (int) $deliveryType['dtype_id'],
+            $row['origin_address'] ?? '',
+            (float) $row['origin_lat'],
+            (float) $row['origin_long'],
+            $row['dest_address'] ?? '',
+            (float) $row['dest_lat'],
+            (float) $row['dest_long'],
+            (float) $row['distance_km'],
+            $products,
+            $row['notes'] ?? null
         );
 
-        if ($distanceKm < $straightKm * 0.95 || $distanceKm > $straightKm * 3 + 20) {
-            throw new InvalidArgumentException(
-                'The delivery distance does not match the origin and destination.'
-            );
-        }        
-        
-         // Calculate the price using the shared pricing service
-        $pricingService = new PricingService();
-
-        $pricing = $pricingService->calculatePrice(
-            $distanceKm,
-            $weightKg,
-            $volumeM3,
-            (int) $tariff['tariff_id']
-        );
-
-        $price = round(
-            $pricing['price'] * (float) $deliveryType['price_multiplier'],
-            2
-        );
-
-        if (!is_finite($price) || $price <= 0 || $price > 99999999.99) {
-            throw new InvalidArgumentException(
-                'The calculated price is outside the supported range.'
-            );
-        }
-        
-        // Imported orders always start as Pending payment: the client then
-        // pays through WP1, so every paid order has a matching payment record
-        $status = 'pending_payment';
-
-        $notes = ($row['notes'] ?? '') !== '' ? $row['notes'] : null;
-
-        return $this->csvDAO->insertOrder([
-            'client_id'          => $clientId,
-            'dtype_id'           => (int) $deliveryType['dtype_id'],
-            'tariff_id'          => (int) $tariff['tariff_id'],
-            'origin_address'     => $originAddress,
-            'origin_lat'         => $originLat,
-            'origin_long'        => $originLong,
-            'dest_address'       => $destAddress,
-            'dest_lat'           => $destLat,
-            'dest_long'          => $destLong,
-            'distance_km'        => $distanceKm,
-            'declared_weight_kg' => $weightKg,
-            'declared_volume_m3' => $volumeM3,
-            'price'              => $price,
-            'notes'              => $notes,
-            'status'             => $status
-        ]);
+        return 'inserted';
     }
 }
