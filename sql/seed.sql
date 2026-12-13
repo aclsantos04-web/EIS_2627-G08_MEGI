@@ -100,7 +100,9 @@ INSERT INTO vehicle (vehicle_id, courier_id, type_id, license_plate, model, max_
   (5, 7, 2, '98-ZZ-11', 'Yamaha NMAX', 30.000, 0.1500, 'pending', NULL, NULL, NOW() - INTERVAL 1440 MINUTE),
   (6, 6, 4, '77-TR-22', 'Mercedes Atego', 3000.000, 18.0000, 'disapproved', 2, NOW() - INTERVAL 7200 MINUTE, NOW() - INTERVAL 57600 MINUTE),
   (7, 6, 3, '32-CD-56', 'Renault Trafic', 800.000, 5.0000, 'approved', 2, NOW() - INTERVAL 43200 MINUTE, NOW() - INTERVAL 44640 MINUTE),
-  (8, 6, 2, '64-EF-82', 'Honda PCX 125', 30.000, 0.1500, 'approved', 2, NOW() - INTERVAL 28800 MINUTE, NOW() - INTERVAL 30240 MINUTE);
+  (8, 6, 2, '64-EF-82', 'Honda PCX 125', 30.000, 0.1500, 'approved', 2, NOW() - INTERVAL 28800 MINUTE, NOW() - INTERVAL 30240 MINUTE),
+  -- Pedro's expired-document demo: approved, inspection expired, no renewal sent
+  (9, 6, 3, '23-GH-45', 'Fiat Doblo', 650.000, 3.6000, 'approved', 2, NOW() - INTERVAL 100800 MINUTE, NOW() - INTERVAL 102240 MINUTE);
 
 INSERT INTO vehicle_decision (vehicle_id, decided_by, previous_status, decision, justification, decided_at) VALUES
   (1, 2, 'pending', 'approved', 'Insurance and inspection verified', NOW() - INTERVAL 141120 MINUTE),
@@ -129,7 +131,9 @@ INSERT INTO vehicle_document (document_id, vehicle_id, doc_type, file_path, expi
   (14, 7, 'insurance', 'uploads/documents/vehicle7_insurance_14.pdf', CURDATE() + INTERVAL 300 DAY, NOW() - INTERVAL 44640 MINUTE, 'validated', 2, NOW() - INTERVAL 43200 MINUTE),
   (15, 7, 'inspection', 'uploads/documents/vehicle7_inspection_15.pdf', CURDATE() + INTERVAL 180 DAY, NOW() - INTERVAL 44640 MINUTE, 'validated', 2, NOW() - INTERVAL 43200 MINUTE),
   (16, 8, 'insurance', 'uploads/documents/vehicle8_insurance_16.pdf', CURDATE() + INTERVAL 250 DAY, NOW() - INTERVAL 30240 MINUTE, 'validated', 2, NOW() - INTERVAL 28800 MINUTE),
-  (17, 8, 'inspection', 'uploads/documents/vehicle8_inspection_17.pdf', CURDATE() + INTERVAL 120 DAY, NOW() - INTERVAL 30240 MINUTE, 'validated', 2, NOW() - INTERVAL 28800 MINUTE);
+  (17, 8, 'inspection', 'uploads/documents/vehicle8_inspection_17.pdf', CURDATE() + INTERVAL 120 DAY, NOW() - INTERVAL 30240 MINUTE, 'validated', 2, NOW() - INTERVAL 28800 MINUTE),
+  (18, 9, 'insurance', 'uploads/documents/vehicle9_insurance_18.pdf', CURDATE() + INTERVAL 220 DAY, NOW() - INTERVAL 102240 MINUTE, 'validated', 2, NOW() - INTERVAL 100800 MINUTE),
+  (19, 9, 'inspection', 'uploads/documents/vehicle9_inspection_19.pdf', CURDATE() - INTERVAL 3 DAY, NOW() - INTERVAL 102240 MINUTE, 'validated', 2, NOW() - INTERVAL 100800 MINUTE);
 
 INSERT INTO alert (user_id, document_id, alert_type, message, is_read, created_at) VALUES
   (4, 2, 'expiring', 'Inspection of AA-12-BC expires in 2 days.', 0, NOW() - INTERVAL 1440 MINUTE),
@@ -138,7 +142,9 @@ INSERT INTO alert (user_id, document_id, alert_type, message, is_read, created_a
   (2, 7, 'expired', 'Insurance of 12-AB-34 (Pedro Sousa) has expired.', 1, NOW() - INTERVAL 7200 MINUTE),
   (2, 8, 'updated', 'Pedro Sousa uploaded a renewed insurance for 12-AB-34.', 0, NOW() - INTERVAL 1440 MINUTE),
   (2, 10, 'updated', 'Tiago Lopes uploaded documents for 98-ZZ-11.', 0, NOW() - INTERVAL 1440 MINUTE),
-  (6, 13, 'reminder', '77-TR-22 was disapproved: inspection expired.', 1, NOW() - INTERVAL 7200 MINUTE);
+  (6, 13, 'reminder', '77-TR-22 was disapproved: inspection expired.', 1, NOW() - INTERVAL 7200 MINUTE),
+  (6, 19, 'expired', 'Inspection of 23-GH-45 has expired. Upload a renewed document.', 0, NOW() - INTERVAL 4320 MINUTE),
+  (2, 19, 'expired', 'Inspection of 23-GH-45 (Pedro Sousa) has expired.', 0, NOW() - INTERVAL 4320 MINUTE);
 
 -- ---------------- Tariffs: old one closed 25 days ago, current one in force ----------------
 INSERT INTO tariff (tariff_id, base_fee, rate_km, rate_kg, volumetric_factor, valid_from, valid_to, created_by) VALUES
