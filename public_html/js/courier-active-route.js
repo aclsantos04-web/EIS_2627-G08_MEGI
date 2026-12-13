@@ -800,13 +800,6 @@ function renderRtoPayment(stop, box) {
     // Payment actions
     const actions = el("div", "rto-actions");
 
-    const checkButton = el(
-        "button",
-        "btn btn-outline btn-small",
-        "Check Payment Status"
-    );
-    checkButton.type = "button";
-
     const resumeButton = el(
         "button",
         "btn btn-success btn-small",
@@ -815,7 +808,7 @@ function renderRtoPayment(stop, box) {
     resumeButton.type = "button";
     resumeButton.hidden = true;
 
-    actions.append(checkButton, resumeButton);
+    actions.append(resumeButton);
 
 
     // Only display extra messages when necessary
@@ -835,11 +828,16 @@ function renderRtoPayment(stop, box) {
         paymentError
     );
 
+    let checkingPayment = false;
 
     // Read the latest RTO information from the server
     async function checkPayment() {
-        checkButton.disabled = true;
-        resumeButton.hidden = true;
+        // Avoid overlapping checks or interrupting a delivery action
+        if (checkingPayment || busy || !box.isConnected) {
+            return;
+        }
+
+        checkingPayment = true;
 
         paymentError.textContent = "";
         paymentError.hidden = true;
@@ -893,7 +891,6 @@ function renderRtoPayment(stop, box) {
 
             // Only show the relevant action
             deadline.element.hidden = paid;
-            checkButton.hidden = paid;
             resumeButton.hidden = !paid;
 
             // Keep exceptional payment information visible
@@ -934,27 +931,25 @@ function renderRtoPayment(stop, box) {
                 }
             }
 
-            checkButton.hidden = false;
             resumeButton.hidden = true;
 
             paymentError.textContent = error.message;
             paymentError.hidden = false;
 
         } finally {
-            checkButton.disabled = false;
+            checkingPayment = false;
         }
     }
 
 
     // Resume the delivery after payment confirmation
     resumeButton.addEventListener("click", async function () {
-        if (busy) {
+        if (busy || checkingPayment) {
             return;
         }
 
         busy = true;
         resumeButton.disabled = true;
-        checkButton.disabled = true;
 
         paymentError.textContent = "";
         paymentError.hidden = true;
@@ -984,7 +979,6 @@ function renderRtoPayment(stop, box) {
         } finally {
             busy = false;
             resumeButton.disabled = false;
-            checkButton.disabled = false;
 
             if (route !== null) {
                 showStatus();
@@ -992,8 +986,24 @@ function renderRtoPayment(stop, box) {
         }
     });
 
-    checkButton.addEventListener("click", checkPayment);
-    checkPayment();
+    // Automatically refresh the payment status every 30 seconds
+    async function refreshPaymentStatus() {
+        if (!box.isConnected) {
+            return;
+        }
+
+        if (!document.hidden) {
+            await checkPayment();
+        }
+
+        // Stop checking when the card is removed or replaced
+        if (box.isConnected) {
+            setTimeout(refreshPaymentStatus, 30000);
+        }
+    }
+
+    // Initial check after the card has been added to the page
+    setTimeout(refreshPaymentStatus, 0);
 }
 
 /* ---------------------------------------------------------
