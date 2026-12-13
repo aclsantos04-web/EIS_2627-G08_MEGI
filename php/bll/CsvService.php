@@ -105,7 +105,7 @@ class CsvService
             case 'vehicles':
                 $headers = ['courier_username', 'vehicle_type', 'license_plate', 'model', 'max_weight_kg', 'max_vol_m3', 'approval_status'];
                 $rows = [
-                    ['courier1', 'Van', 'AB-12-CD', 'Peugeot Partner', '650.000', '3.3000', 'approved']
+                    ['courier1', 'Van', 'AB-12-CD', 'Peugeot Partner', '650.000', '3.3000', 'pending']
                 ];
                 break;
 
@@ -325,6 +325,19 @@ class CsvService
             throw new InvalidArgumentException("Missing required columns (courier_username, vehicle_type, license_plate, model).");
         }
 
+        // Validate the license plate and vehicle model
+        if (!preg_match('/^[A-Z0-9]{2}-[A-Z0-9]{2}-[A-Z0-9]{2}$/', $plate)) {
+            throw new InvalidArgumentException(
+                'License plate must use the format AA-00-AA.'
+            );
+        }
+
+        if (mb_strlen($model) > 80) {
+            throw new InvalidArgumentException(
+                'Model cannot exceed 80 characters.'
+            );
+        }        
+        
         $courierId = $this->csvDAO->findCourierId($courierIdent);
         if ($courierId === null) {
             throw new InvalidArgumentException("Courier '{$courierIdent}' not found.");
@@ -338,21 +351,31 @@ class CsvService
         $typeMaxWeight = (float) $vehicleType['max_weight_kg'];
         $typeMaxVol    = (float) $vehicleType['max_vol_m3'];
 
-        $maxWeight = ($row['max_weight_kg'] ?? '') !== '' ? (float) $row['max_weight_kg'] : $typeMaxWeight;
-        $maxVol    = ($row['max_vol_m3'] ?? '') !== '' ? (float) $row['max_vol_m3'] : $typeMaxVol;
+        // Validate numeric capacity values when provided
+        foreach (['max_weight_kg', 'max_vol_m3'] as $column) {
+            if (($row[$column] ?? '') !== '' && !is_numeric($row[$column])) {
+                throw new InvalidArgumentException("Invalid {$column}.");
+            }
+        }
 
-        if ($maxWeight <= 0 || $maxWeight > $typeMaxWeight) {
+        $maxWeight = ($row['max_weight_kg'] ?? '') !== ''
+            ? round((float) $row['max_weight_kg'], 3)
+            : $typeMaxWeight;
+
+        $maxVol = ($row['max_vol_m3'] ?? '') !== ''
+            ? round((float) $row['max_vol_m3'], 4)
+            : $typeMaxVol;
+
+        if (!is_finite($maxWeight) || $maxWeight <= 0 || $maxWeight > $typeMaxWeight) {
             throw new InvalidArgumentException("max_weight_kg ({$maxWeight}) must be > 0 and <= {$typeMaxWeight} kg for {$vehicleType['type_name']}.");
         }
 
-        if ($maxVol <= 0 || $maxVol > $typeMaxVol) {
+        if (!is_finite($maxVol) || $maxVol <= 0 || $maxVol > $typeMaxVol) {
             throw new InvalidArgumentException("max_vol_m3 ({$maxVol}) must be > 0 and <= {$typeMaxVol} m³ for {$vehicleType['type_name']}.");
         }
 
-        $approvalStatus = strtolower($row['approval_status'] ?? 'approved');
-        if (!in_array($approvalStatus, ['pending', 'approved', 'disapproved'], true)) {
-            throw new InvalidArgumentException("Invalid approval_status '{$approvalStatus}'.");
-        }
+        // Imported vehicles must follow the normal Staff approval workflow
+        $approvalStatus = 'pending';
 
         return $this->csvDAO->upsertVehicle([
             'courier_id'      => $courierId,

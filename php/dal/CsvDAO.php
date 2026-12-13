@@ -324,37 +324,18 @@ class CsvDAO
     public function upsertVehicle(array $data, int $adminUserId): string
     {
         $existing = $this->findVehicleByPlate($data['license_plate']);
-        $approvedBy = $data['approval_status'] !== 'pending' ? $adminUserId : null;
-        $approvedAt = $data['approval_status'] !== 'pending' ? date('Y-m-d H:i:s') : null;
 
+        // Prevent changes to existing vehicles through CSV imports
         if ($existing !== null) {
-            $stmt = $this->db->prepare("
-                UPDATE vehicle
-                SET courier_id      = :courier_id,
-                    type_id         = :type_id,
-                    model           = :model,
-                    max_weight_kg   = :max_weight_kg,
-                    max_vol_m3      = :max_vol_m3,
-                    approval_status = :approval_status,
-                    approved_by     = :approved_by,
-                    approved_at     = :approved_at
-                WHERE vehicle_id = :vehicle_id
-            ");
-            $stmt->execute([
-                ':courier_id'      => $data['courier_id'],
-                ':type_id'         => $data['type_id'],
-                ':model'           => $data['model'],
-                ':max_weight_kg'   => $data['max_weight_kg'],
-                ':max_vol_m3'      => $data['max_vol_m3'],
-                ':approval_status' => $data['approval_status'],
-                ':approved_by'     => $approvedBy,
-                ':approved_at'     => $approvedAt,
-                ':vehicle_id'      => (int) $existing['vehicle_id']
-            ]);
-
-            return 'updated';
+            throw new DomainException(
+                'This license plate is already registered.',
+                409
+            );
         }
 
+        $approvedBy = null;
+        $approvedAt = null;
+        
         $stmt = $this->db->prepare("
             INSERT INTO vehicle (
                 courier_id, type_id, license_plate, model,
