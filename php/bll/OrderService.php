@@ -86,8 +86,10 @@ class OrderService
             throw new InvalidArgumentException('Invalid delivery distance.', 422);
         }
 
-        $distanceKm = round($distanceKm, 2);
-
+        if ($distanceKm <= 0) {
+            throw new InvalidArgumentException('Invalid delivery distance.', 422);
+        }
+        
         // The road distance comes from the browser (OSRM), so check it
         // against the straight line between the two points: a road can't be
         // shorter than that, and is rarely more than ~3 times longer.

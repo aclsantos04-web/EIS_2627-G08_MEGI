@@ -8,6 +8,7 @@
 
 require_once __DIR__ . '/../dal/CsvDAO.php';
 require_once __DIR__ . '/PricingService.php';
+require_once __DIR__ . '/DispatchService.php';
 
 class CsvService
 {
@@ -417,14 +418,28 @@ class CsvService
             }
         }
         
-        $distanceKm = (float) ($row['distance_km'] ?? 0);
-        $weightKg   = (float) ($row['declared_weight_kg'] ?? 0);
-        $volumeM3   = (float) ($row['declared_volume_m3'] ?? 0);
-
+        $distanceKm = round((float) ($row['distance_km'] ?? 0), 2);
+        $weightKg   = round((float) ($row['declared_weight_kg'] ?? 0), 3);
+        $volumeM3   = round((float) ($row['declared_volume_m3'] ?? 0), 4);
+        
         if ($distanceKm <= 0 || $weightKg <= 0 || $volumeM3 <= 0) {
             throw new InvalidArgumentException("distance_km, declared_weight_kg, and declared_volume_m3 must all be > 0.");
         }
 
+        // Validate the distance against the origin and destination
+        $straightKm = DispatchService::distanceKm(
+            $originLat,
+            $originLong,
+            $destLat,
+            $destLong
+        );
+
+        if ($distanceKm < $straightKm * 0.95 || $distanceKm > $straightKm * 3 + 20) {
+            throw new InvalidArgumentException(
+                'The delivery distance does not match the origin and destination.'
+            );
+        }        
+        
          // Calculate the price using the shared pricing service
         $pricingService = new PricingService();
 

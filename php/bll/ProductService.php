@@ -141,10 +141,12 @@ class ProductService
 
         // ---------- Peso ----------
 
-        // O peso tem de ser um número válido e superior a zero
-        if (!is_finite($weightKg) || $weightKg <= 0) {
+        $weightKg = round($weightKg, 3);
+
+        // Valida o peso de acordo com os limites da base de dados
+        if (!is_finite($weightKg) || $weightKg <= 0 || $weightKg > 9999999.999) {
             throw new InvalidArgumentException(
-                'Weight must be greater than zero.',
+                'Weight must be between 0.001 and 9999999.999 kg.',
                 422
             );
         }
@@ -152,15 +154,16 @@ class ProductService
 
         // ---------- Volume ----------
 
-        // O volume tem de ser um número válido e superior a zero
-        if (!is_finite($volumeM3) || $volumeM3 <= 0) {
+        $volumeM3 = round($volumeM3, 4);
+
+        // Valida o volume de acordo com os limites da base de dados
+        if (!is_finite($volumeM3) || $volumeM3 <= 0 || $volumeM3 > 999999.9999) {
             throw new InvalidArgumentException(
-                'Volume must be greater than zero.',
+                'Volume must be between 0.0001 and 999999.9999 m³.',
                 422
             );
         }
-
-
+        
         // ---------- Guardar produto ----------
 
         // Depois das validações, envia os dados para o DAO
@@ -169,8 +172,8 @@ class ProductService
             $categoryId,
             $name,
             $description,
-            round($weightKg, 3),
-            round($volumeM3, 4)
+            $weightKg,
+            $volumeM3
         );
 
         // Obtém o produto que acabou de ser criado

@@ -626,6 +626,12 @@ async function renderRtoPanel(order, orderId, status) {
                 });
         }
 
+        // Display the total delivery cost once the additional fee is paid
+        if (paymentStatus === 'succeeded' && order.total_delivery_cost != null) {
+            document.getElementById('priceLabel').textContent = 'Total delivery cost';
+            document.getElementById('priceValue').textContent = money(order.total_delivery_cost);
+        }
+
         // Adapt the panel to the current payment and delivery status
         if (status === 'RTO Expired' || status === 'Returned') {
             panel.classList.add('rto-closed');
