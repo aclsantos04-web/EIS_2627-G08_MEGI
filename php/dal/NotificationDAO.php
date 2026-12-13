@@ -41,6 +41,7 @@ class NotificationDAO
                     WHERE p.order_id = o.order_id
                       AND p.purpose = 'rto_adjustment'
                       AND p.status = 'succeeded'
+                      AND p.amount = o.rto_extra_fee
                 ) AS rto_fee_paid
             FROM orders o
             WHERE o.client_id = ?
@@ -78,6 +79,7 @@ class NotificationDAO
                     WHERE pay.order_id = o.order_id
                       AND pay.purpose = 'rto_adjustment'
                       AND pay.status = 'succeeded'
+                      AND pay.amount = o.rto_extra_fee
                 )) AS rto_fee_paid
             FROM route r
             INNER JOIN route_stop s
