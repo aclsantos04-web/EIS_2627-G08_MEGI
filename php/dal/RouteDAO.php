@@ -140,6 +140,7 @@ class RouteDAO
                 o.declared_weight_kg,
                 o.real_weight_kg,
                 o.reweighed_at,
+                o.pickup_required,
                 o.rto_extra_fee,
                 o.rto_reason,
                 o.rto_payment_deadline,
@@ -534,7 +535,9 @@ class RouteDAO
             UPDATE orders o
             INNER JOIN route_stop s
                 ON s.order_id = o.order_id
+                AND s.attempt_no = o.attempt
             SET o.status = 'paid',
+                o.pickup_required = IF(o.reweighed_at IS NOT NULL, 1, 0),
                 o.attempt = o.attempt + 1
             WHERE s.route_id = ?
               AND o.status IN ('initiated', 'in_progress')

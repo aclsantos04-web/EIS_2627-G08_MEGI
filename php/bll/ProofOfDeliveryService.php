@@ -171,7 +171,11 @@ class ProofOfDeliveryService
             }
 
             // Actual weight must be confirmed before completing delivery (WP4)
-            if ($locked['reweighed_at'] === null || $locked['real_weight_kg'] === null) {
+            if (
+                $locked['reweighed_at'] === null ||
+                $locked['real_weight_kg'] === null ||
+                (int) $locked['pickup_required'] === 1
+            ) {
                 throw new DomainException(
                     'The actual weight must be confirmed before delivery.', 409
                 );

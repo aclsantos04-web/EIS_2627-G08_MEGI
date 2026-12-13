@@ -470,6 +470,11 @@ function createPickupForm(stop) {
     input.max = "9999999.999";
     input.step = "0.001";
     input.placeholder = "Declared: " + stop.declared_weight_kg + " kg";
+    // Preserve the previously recorded weight after route cancellation
+    if (stop.reweighed_at !== null && !stop.picked_up) {
+        input.value = stop.real_weight_kg;
+        input.readOnly = true;
+    }
 
     const error = el("span", "error-message");
     error.setAttribute("role", "status");
@@ -858,9 +863,25 @@ cancelButton.addEventListener("click", async function () {
         return;
     }
 
-    busy = true;
-    try {
-        await cancelRoute(route.route_id);                // fleet-api.js
+        const hasCollectedOrders = route.stops.some(function (stop) {
+        return stop.picked_up &&
+            !isFinished(stop) &&
+            ["initiated", "in_progress"].includes(stop.order_status);
+    });
+
+    let returnConfirmed = false;
+
+    if (hasCollectedOrders) {
+        returnConfirmed = confirm(
+            "You have already collected parcels.\n\n" +
+            "Confirm that all collected and undelivered parcels " +
+            "have been returned to their original pickup locations."
+        );
+
+        if (!returnConfirmed) {
+            return;
+        }
+    }
         window.location.href = "courier-available-orders.html";
     } catch (error) {
         routeError.textContent = error.message;

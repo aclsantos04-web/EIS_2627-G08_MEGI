@@ -56,6 +56,7 @@ class ProofOfDeliveryDAO
               AND o.status = 'in_progress'
               AND o.reweighed_at IS NOT NULL
               AND o.real_weight_kg IS NOT NULL
+              AND o.pickup_required = 0
               AND rs.attempt_no = o.attempt
               AND rs.delivered_at IS NULL
               AND pod.pod_id IS NULL
@@ -136,6 +137,7 @@ class ProofOfDeliveryDAO
                 o.status AS order_status,
                 o.real_weight_kg,
                 o.reweighed_at,
+                o.pickup_required,
                 r.route_id,
                 r.status AS route_status,
                 rs.delivered_at,

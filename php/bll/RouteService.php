@@ -85,9 +85,11 @@ class RouteService
                 'volume_m3' => (float) $stop['volume_m3'],
                 'notes' => $stop['notes'],
                 'products' => $stop['products'] === null ? [] : explode('||', $stop['products']),
-                // The parcel is weighed when the courier collects it (WP4),
-                // so a weighed order has already been picked up
+                // A weighed parcel is collected unless a cancelled route
+                // requires a new pickup confirmation
                 'picked_up' => $stop['reweighed_at'] !== null
+                    && (int) $stop['pickup_required'] === 0
+                    
             ];
         }, $this->routeDAO->getStops((int) $route['route_id']));
 
@@ -399,7 +401,12 @@ class RouteService
 
 
     // Cancels the route: its unfinished orders go back to Available Orders
-    public function cancel(array $courier, int $routeId): array
+    public function cancel(
+        array $courier,
+        int $routeId,
+        bool $returnConfirmed = false
+    ): array
+
     {
         $this->db->beginTransaction();
 
@@ -409,23 +416,7 @@ class RouteService
 
             if (!in_array($route['status'], ['initiated', 'in_progress'], true)) {
                 throw new DomainException('This route has already ended.', 409);
-            }
-
-            // Prevent cancellation while collected parcels are still awaiting delivery
-            $stops = $this->routeDAO->getStops($routeId);
-
-            foreach ($stops as $stop) {
-                if (
-                    in_array($stop['order_status'], ['initiated', 'in_progress'], true) &&
-                    $stop['reweighed_at'] !== null &&
-                    $stop['delivered_at'] === null
-                ) {
-                    throw new DomainException(
-                        'Cannot cancel the route while collected parcels are awaiting delivery.',
-                        409
-                    );
-                }
-            }            
+            }          
             
             // Orders on RTO hold are not released: they stay set aside and
             // linked to this courier until the client pays (WP4)

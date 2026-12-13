@@ -96,8 +96,12 @@ try {
             break;
 
         case 'cancel':
-            JsonResponse::success(
-                $service->cancel($courier, requirePositiveId($data, 'route_id'))
+                        JsonResponse::success(
+                $service->cancel(
+                    $courier,
+                    requirePositiveId($data, 'route_id'),
+                    ($data['return_confirmed'] ?? false) === true
+                )
             );
             break;
 

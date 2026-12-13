@@ -11,7 +11,7 @@
 
 class DatabaseMigration
 {
-    private const VERSION = 3;
+    private const VERSION = 4;
 
     public static function migrate(PDO $db): void
     {
@@ -51,6 +51,19 @@ class DatabaseMigration
                 self::migrateDispatch($db);
                 self::registerVersion($db, 3);
             }
+
+            if ($version < 4) {
+                if (!self::columnExists($db, 'orders', 'pickup_required')) {
+                    $db->exec("
+                        ALTER TABLE orders
+                        ADD COLUMN pickup_required TINYINT(1)
+                        NOT NULL DEFAULT 0 AFTER reweighed_at
+                    ");
+                }
+
+                self::registerVersion($db, 4);
+            }
+            
         } finally {
             $stmt = $db->prepare("SELECT RELEASE_LOCK(?)");
             $stmt->execute([$lockName]);

@@ -173,8 +173,12 @@ function startRoute(routeId, vehicleId) {
 }
 
 // The route's orders go back to Available Orders
-function cancelRoute(routeId) {
-    return routeAction({ action: "cancel", route_id: routeId });
+function cancelRoute(routeId, returnConfirmed = false) {
+    return routeAction({
+        action: "cancel",
+        route_id: routeId,
+        return_confirmed: returnConfirmed
+    });
 }
 
 // New stop order before the route starts (orderIds = every order, in order)

@@ -68,6 +68,37 @@ class ReweighingService
                 throw new DomainException('This order cannot be reweighed in its current status.', 409);
             }
 
+            // Confirma uma nova recolha sem repetir a pesagem ou o pagamento RTO
+            if (
+                (int) $order['pickup_required'] === 1 &&
+                $order['reweighed_at'] !== null
+            ) {
+                if ($realWeight !== (float) $order['real_weight_kg']) {
+                    throw new DomainException(
+                        'The previously recorded weight must be preserved.',
+                        409
+                    );
+                }
+
+                $stmt = $this->db->prepare("
+                    UPDATE orders
+                    SET pickup_required = 0
+                    WHERE order_id = ?
+                      AND pickup_required = 1
+                ");
+
+                $stmt->execute([$orderId]);
+
+                $this->db->commit();
+
+                return [
+                    'order_id' => $orderId,
+                    'status' => $order['status'],
+                    'rto_required' => false,
+                    'message' => 'Pickup confirmed.'
+                ];
+            }            
+            
             // Evita que a mesma encomenda seja pesada novamente
             if ($order['reweighed_at'] !== null) {
                 throw new DomainException('This order has already been reweighed.', 409);

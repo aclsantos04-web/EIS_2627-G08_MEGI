@@ -221,6 +221,7 @@ CREATE TABLE orders (
   real_weight_kg      DECIMAL(10,3),
   reweighed_by        INT UNSIGNED,
   reweighed_at        DATETIME,
+  pickup_required     TINYINT(1) NOT NULL DEFAULT 0, 
   rto_extra_fee       DECIMAL(10,2),                  -- difference + distance adjustment
   rto_reason          VARCHAR(255),
   rto_payment_deadline DATETIME,                      -- WP4: payment deadline set at re-weighing
