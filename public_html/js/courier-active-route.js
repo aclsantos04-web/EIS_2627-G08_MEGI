@@ -346,10 +346,13 @@ function redrawMap() {
     showNextStop(points);
 }
 
-
 /* ---------------------------------------------------------
    4. NEXT STOP — the one thing to do now
    --------------------------------------------------------- */
+function showNextStop(points) {
+    const box = document.getElementById("nextStop");
+    box.replaceChildren();
+
     // Not started: review the route and start
     if (!isStarted()) {
         const assigned = route.vehicle !== null;
@@ -378,27 +381,57 @@ function redrawMap() {
     }
 
     const next = points[0];
-    const stop = route.stops.find(function (s) { return s.order_id === next.orderId; });
+    const stop = route.stops.find(function (s) {
+        return s.order_id === next.orderId;
+    });
 
-    box.append(
-        el("small", "text-muted", "Next stop"),
-        el("div", "next-kind",
-            (next.kind === "pickup" ? "Pick up" : "Deliver") + " order " + next.number + " (#" + next.orderId + ")"),
+    // Navigation to the next stop
+    const navigationRow = el("div", "stop-navigation");
+    const stopInfo = el("div", "stop-information");
+
+    stopInfo.append(
+        el("small", "stop-label",
+            next.kind === "pickup" ? "NEXT STOP · PICKUP" : "NEXT STOP · DELIVERY"),
+        el("div", "next-kind", "Order #" + next.orderId),
         el("p", "next-address", next.address)
     );
 
-    const navigate = el("a", "btn btn-outline", "Open in Google Maps");
+    const navigate = el("a", "btn btn-outline",
+        next.kind === "pickup" ? "Navigate to pickup" : "Navigate to delivery");
+
     navigate.href = googleMapsLink(next.coords);          // route-map.js
     navigate.target = "_blank";
     navigate.rel = "noopener";
 
+    const navigationIcon = el("i", "ti ti-navigation");
+    navigationIcon.setAttribute("aria-hidden", "true");
+    navigate.prepend(navigationIcon);
+
+    navigationRow.append(stopInfo, navigate);
+
+    // Actions to perform once the courier arrives
+    const arrivalRow = el("div", "stop-arrival");
+    const arrivalInfo = el("div", "arrival-information");
+
+    arrivalInfo.append(
+        el("strong", "", "Once you arrive"),
+        el("p", "text-muted",
+            next.kind === "pickup"
+                ? "Weigh the parcel and confirm its collection."
+                : "Hand over the parcel and register proof of delivery.")
+    );
+
+    arrivalRow.append(arrivalInfo);
+
     if (next.kind === "pickup") {
-        box.append(createPickupForm(stop), navigate);
+        arrivalRow.append(createPickupForm(stop));
     } else {
         const deliver = el("a", "btn btn-success", "Register Proof of Delivery");
         deliver.href = "courier-proof-delivery.html?route=" + route.route_id + "&order=" + stop.order_id;
-        box.append(navigate, deliver);
+        arrivalRow.append(deliver);
     }
+
+    box.append(navigationRow, arrivalRow);
 }
 
 // Pickup = weigh the parcel and confirm (WP4 re-weighing).

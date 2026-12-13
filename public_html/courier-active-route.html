@@ -496,6 +496,186 @@
                 height: 320px;
             }
         }        
+
+        /* ---------- Compact next stop layout ---------- */
+
+        .route-control {
+            align-items: flex-start;
+        }
+
+        .next-stop {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px 12px;
+        }
+
+        .next-stop > small,
+        .next-stop > .next-kind,
+        .next-stop > .next-address {
+            width: 100%;
+        }
+
+        .next-stop .next-address {
+            margin: 0;
+        }
+
+        .next-stop .pickup-controls {
+            display: flex;
+            align-items: flex-end;
+            gap: 10px;
+            margin-top: 6px;
+        }
+
+        .next-stop .pickup-controls .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            margin: 0;
+        }
+
+        .next-stop .pickup-controls .error-message:empty {
+            display: none;
+        }
+
+        .next-stop .actual-weight {
+            width: 160px;
+            margin: 0;
+        }
+
+        .next-stop .pickup-controls .btn {
+            margin: 0;
+        }
+
+        .next-stop > a {
+            margin: 6px 0 0;
+            align-self: flex-end;
+        }
+
+        .route-panel {
+            padding: 14px 20px;
+            gap: 12px;
+        }
+
+        .route-overview {
+            padding-top: 12px;
+        }        
+
+        /* ---------- Navigation and arrival actions ---------- */
+
+        .route-started .route-panel {
+            padding: 18px 20px;
+            gap: 10px;
+        }
+
+        .route-started .route-control {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 10px;
+        }
+
+        .route-started .next-stop {
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            width: 100%;
+            min-width: 0;
+            gap: 14px;
+        }
+
+        .stop-navigation,
+        .stop-arrival {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px 20px;
+        }
+
+        .stop-information,
+        .arrival-information {
+            flex: 1;
+            min-width: 180px;
+        }
+
+        .stop-label {
+            display: block;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: .05em;
+            color: var(--muted);
+            margin-bottom: 5px;
+        }
+
+        .stop-information .next-kind {
+            font-size: 20px;
+            color: var(--primary);
+        }
+
+        .stop-information .next-address {
+            margin: 5px 0 0;
+        }
+
+        .stop-navigation .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            white-space: nowrap;
+        }
+
+        .stop-arrival {
+            border-top: 1px solid var(--border);
+            padding-top: 14px;
+        }
+
+        .arrival-information strong {
+            font-size: 15px;
+        }
+
+        .arrival-information p {
+            font-size: 13px;
+            margin: 4px 0 0;
+        }
+
+        .stop-arrival .pickup-controls {
+            display: flex;
+            align-items: flex-end;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin: 0;
+        }
+
+        .stop-arrival .actual-weight {
+            width: 170px;
+        }
+
+        .stop-arrival .btn {
+            white-space: nowrap;
+        }
+
+        .route-started .route-actions {
+            justify-content: flex-end;
+        }
+
+        .route-started #cancelOrder {
+            background: transparent;
+            border: none;
+            font-size: 12px;
+            padding: 4px 0;
+            flex: none;
+        }
+
+        @media (max-width: 700px) {
+            .stop-navigation,
+            .stop-arrival {
+                align-items: stretch;
+            }
+
+            .stop-information,
+            .arrival-information {
+                flex-basis: 100%;
+            }
+        }        
         
     </style>
     <!-- Who is logged in: accounts.js (users) + session.js (the logged-in user).
@@ -605,7 +785,7 @@
                             <i class="ti ti-package" aria-hidden="true"></i>
 
                             <div class="overview-content">
-                                <h3>Total load</h3>
+                                <h3>Remaining load</h3>
                                 <div class="overview-value" id="routeLoad"></div>
                             </div>
                         </section>
