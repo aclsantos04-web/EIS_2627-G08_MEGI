@@ -13,7 +13,7 @@
  *            from Staff (reminders and decisions)
  * - Staff:   exactly what the three Staff pages list (couriers to
  *            approve, vehicles to approve, documents to act on)
- * - Admin:   staff registrations to approve
+ * - Admin:   staff registrations to approve and unread contact messages
  *
  * Each item: { icon, text, link } — link = the page that shows it.
  */
@@ -25,6 +25,7 @@ require_once __DIR__ . '/AlertService.php';
 require_once __DIR__ . '/VehicleService.php';
 require_once __DIR__ . '/VehicleDocumentService.php';
 require_once __DIR__ . '/AccountApprovalService.php';
+require_once __DIR__ . '/../dal/ContactMessageDAO.php';
 
 class NotificationService
 {
@@ -268,10 +269,29 @@ class NotificationService
             }
         ));
 
-        return $pending === 0 ? [] : [
-            $this->item('ti-user-check', $this->count($pending, 'staff registration', 'staff registrations')
-                . ' waiting for approval.', 'admin-staff.html')
-        ];
+        $list = [];
+
+        if ($pending > 0) {
+            $list[] = $this->item(
+                'ti-user-check',
+                $this->count($pending, 'staff registration', 'staff registrations')
+                    . ' waiting for approval.',
+                'admin-staff.html'
+            );
+        }
+
+        // Unread messages from the public contact form
+        $unread = (new ContactMessageDAO())->countUnread();
+
+        if ($unread > 0) {
+            $list[] = $this->item(
+                'ti-mail',
+                $this->count($unread, 'unread contact message', 'unread contact messages') . '.',
+                'admin_dashboard.html#inboxList'
+            );
+        }
+
+        return $list;
     }
 
 
