@@ -67,6 +67,16 @@ class NotificationService
     {
         $list = [];
 
+        // Paid after cancelling (a checkout left open): to be refunded
+        foreach ($this->notificationDAO->getRefundsDue((int) $client['user_id']) as $refund) {
+            $list[] = $this->item(
+                'ti-receipt-refund',
+                'Your payment of €' . $refund['amount'] . ' for cancelled order #' . $refund['order_id']
+                    . ' arrived after the cancellation: it will be refunded.',
+                'my-orders.html'
+            );
+        }
+
         $rows = $this->notificationDAO->getClientOrderUpdates(
             (int) $client['user_id'],
             self::RECENT_DAYS
@@ -268,10 +278,25 @@ class NotificationService
             }
         ));
 
-        return $pending === 0 ? [] : [
-            $this->item('ti-user-check', $this->count($pending, 'staff registration', 'staff registrations')
-                . ' waiting for approval.', 'admin-staff.html')
-        ];
+        $list = [];
+
+        if ($pending > 0) {
+            $list[] = $this->item('ti-user-check', $this->count($pending, 'staff registration', 'staff registrations')
+                . ' waiting for approval.', 'admin-staff.html');
+        }
+
+        // Payments completed after the order was cancelled: the money has
+        // to be returned to the client through MockGateway
+        foreach ($this->notificationDAO->getRefundsDue(null) as $refund) {
+            $list[] = $this->item(
+                'ti-receipt-refund',
+                'Refund €' . $refund['amount'] . ' to the client: order #' . $refund['order_id']
+                    . ' was paid after it was cancelled.',
+                'admin_dashboard.html'
+            );
+        }
+
+        return $list;
     }
 
 

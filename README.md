@@ -109,8 +109,13 @@ OTHER FEATURES
   filled in, with the Courier role; Staff then approve the account.
 - Cancelling an unpaid order with a checkout already open: the server asks
   MockGateway first. Paid -> the order goes ahead and is not cancelled.
-  Still open -> the order is cancelled, but if the client completes that
-  checkout later, the payment is recognised and the order goes ahead as paid.
+  Still open -> the order is cancelled. If the client still pays that old
+  checkout, the order stays cancelled (the client's decision stands) and the
+  payment is recorded as "To refund": the client and the Admin are notified.
+  The server re-checks open checkouts on cancelled orders whenever the client
+  opens My Orders, so a late payment is found even if the client never
+  returns from MockGateway. The refund itself is done manually, since the
+  project does not use a MockGateway refund call.
 - Notifications (bell) are built by the server for each user, including
   "payment confirmed" for clients and "client paid, resume the delivery" for
   couriers; if they can't be loaded, the bell says so.

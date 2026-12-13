@@ -363,6 +363,13 @@ document.addEventListener("DOMContentLoaded", async () => {
                     status.textContent = "Failed";
                     status.classList.add("payment-status-failed");
 
+                } else if (payment.status === "refund_due") {
+
+                    // Paid after the order was cancelled: to be refunded
+                    status.textContent = "To refund";
+                    status.classList.add("payment-status-pending");
+                    status.title = "Paid after the order was cancelled. The amount will be refunded.";
+
                 } else {
 
                     status.textContent = "Pending";
@@ -602,6 +609,14 @@ historyRows.append(row);
         } else if (payment.status === "failed") {
 
             showMessage("Payment failed. Please try again.");
+
+        } else if (payment.status === "refund_due") {
+
+            // Paid at MockGateway after the order was cancelled
+            showMessage(
+                "This payment arrived after order #" + payment.order_id +
+                " was cancelled. The order stays cancelled and the amount will be refunded."
+            );
 
         } else {
 

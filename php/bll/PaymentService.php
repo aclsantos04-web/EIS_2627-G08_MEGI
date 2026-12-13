@@ -426,7 +426,25 @@ $remote = $gateway->createPayment(
             (string) ($remote['status'] ?? '')
         );
 
-        if ($remoteStatus === 'paid') {
+        if (
+            $remoteStatus === 'paid' &&
+            $payment['purpose'] === 'order' &&
+            $order['status'] === 'cancelled'
+        ) {
+
+            // Paid after the client cancelled the order (a checkout left
+            // open): the client's decision stands, so the order stays
+            // cancelled and the money is marked "to refund". The client
+            // and the Admin both see it (payment history, notifications)
+
+            if (!$this->paymentDAO->markRefundDue($paymentId)) {
+
+                throw new RuntimeException(
+                    'Unable to record the payment.'
+                );
+            }
+
+        } elseif ($remoteStatus === 'paid') {
 
             // Confirm the payment only once
 
@@ -437,21 +455,6 @@ $remote = $gateway->createPayment(
                 throw new RuntimeException(
                     'Unable to confirm payment.'
                 );
-            }
-
-            // A checkout the client left open, then completed after
-            // cancelling the order: the payment wins, so the order goes
-            // ahead as paid instead of keeping money for a cancelled order
-
-            if (
-                $payment['purpose'] === 'order' &&
-                $order['status'] === 'cancelled' &&
-                $order['paid_at'] === null &&
-                $this->paymentDAO->reopenCancelledOrderAsPaid(
-                    (int) $order['order_id']
-                )
-            ) {
-                $order['status'] = 'paid';
             }
 
             // Initial payment releases the order
@@ -644,9 +647,10 @@ $remote = $gateway->createPayment(
                 }
 
                 // Still open (the client left the checkout page): the order is
-                // cancelled, but the payment stays "pending" so that, if the
-                // client still completes that checkout later, verifyPayment
-                // sees it and the order goes ahead as paid (applyGatewayStatus)
+                // cancelled, but the payment stays "pending" and keeps being
+                // checked (checkCancelledCheckouts). If the client still pays
+                // that checkout, the order stays cancelled and the payment is
+                // marked "to refund" (applyGatewayStatus)
             }
 
             if (!$this->paymentDAO->cancelUnpaidOrder(
@@ -681,9 +685,54 @@ $remote = $gateway->createPayment(
 
     public function getPaymentHistory(int $clientId): array
     {
+        $this->checkCancelledCheckouts($clientId);
+
         return $this->paymentDAO->getPaymentHistory(
             $clientId
         );
+    }
+
+    // Asks MockGateway about the checkouts still open on the client's
+    // cancelled orders, so a late payment is found even if the client
+    // never came back from the gateway. Runs when the client opens
+    // My Orders (payment list and history). A gateway that can't be
+    // reached is skipped: the check runs again next time.
+
+    public function checkCancelledCheckouts(int $clientId): void
+    {
+        foreach ($this->paymentDAO->getOpenCheckoutsOnCancelledOrders($clientId) as $paymentId) {
+
+            try {
+                $payment = $this->paymentDAO->getById($paymentId);
+
+                // Same lock order as verifyPayment: the order, then the payment
+                $this->db->beginTransaction();
+
+                $order = $this->getOwnedOrder($clientId, (int) $payment['order_id']);
+                $payment = $this->paymentDAO->getByIdForUpdate($paymentId);
+
+                if ($payment['status'] !== 'pending' || $order['status'] !== 'cancelled') {
+                    $this->db->commit();
+                    continue;
+                }
+
+                $remote = (new MockGatewayService())->getPayment(
+                    $payment['gateway_reference']
+                );
+
+                $this->applyGatewayStatus($payment, $order, $remote);
+
+                $this->db->commit();
+
+            } catch (Throwable $error) {
+
+                if ($this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+
+                error_log('Cancelled checkout check failed: ' . $error->getMessage());
+            }
+        }
     }
 
 }

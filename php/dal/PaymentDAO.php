@@ -198,22 +198,44 @@ class PaymentDAO
         return $stmt->rowCount() === 1;
     }
 
-    // A cancelled order whose open checkout was completed afterwards:
-    // it goes ahead as paid (see PaymentService::applyGatewayStatus)
+    // Paid at MockGateway after its order was cancelled: the order stays
+    // cancelled and the payment is marked "to refund"
 
-    public function reopenCancelledOrderAsPaid(int $orderId): bool
+    public function markRefundDue(int $paymentId): bool
     {
-        $sql = "UPDATE orders
-                SET status = 'paid',
+        $sql = "UPDATE payment
+                SET status = 'refund_due',
                     paid_at = CURRENT_TIMESTAMP
-                WHERE order_id = ?
-                  AND status = 'cancelled'
-                  AND paid_at IS NULL";
+                WHERE payment_id = ?
+                  AND status = 'pending'
+                  AND gateway_reference IS NOT NULL";
 
         $stmt = $this->db->prepare($sql);
-        $stmt->execute([$orderId]);
+        $stmt->execute([$paymentId]);
 
         return $stmt->rowCount() === 1;
+    }
+
+    // Checkouts still open on this client's cancelled orders: the client
+    // may still pay them at MockGateway, so they are checked again
+
+    public function getOpenCheckoutsOnCancelledOrders(int $clientId): array
+    {
+        $sql = "SELECT p.payment_id
+                FROM payment p
+                INNER JOIN orders o
+                    ON o.order_id = p.order_id
+                WHERE o.client_id = ?
+                  AND o.status = 'cancelled'
+                  AND p.purpose = 'order'
+                  AND p.status = 'pending'
+                  AND p.gateway_reference IS NOT NULL
+                ORDER BY p.payment_id";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$clientId]);
+
+        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
     }
 
     // Check whether the RTO payment deadline has expired (WP4)

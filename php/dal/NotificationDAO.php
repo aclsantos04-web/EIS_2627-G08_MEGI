@@ -95,4 +95,24 @@ class NotificationDAO
 
         return $stmt->fetchAll();
     }
+
+    // Payments made after their order was cancelled, still to refund.
+    // Null client = every client (Admin)
+    public function getRefundsDue(?int $clientId): array
+    {
+        $sql = "
+            SELECT p.payment_id, p.order_id, p.amount
+            FROM payment p
+            INNER JOIN orders o
+                ON o.order_id = p.order_id
+            WHERE p.status = 'refund_due'
+              AND (? IS NULL OR o.client_id = ?)
+            ORDER BY p.paid_at DESC, p.payment_id DESC
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$clientId, $clientId]);
+
+        return $stmt->fetchAll();
+    }
 }

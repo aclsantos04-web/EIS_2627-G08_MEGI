@@ -11,7 +11,7 @@
 
 class DatabaseMigration
 {
-    private const VERSION = 5;
+    private const VERSION = 6;
 
     public static function migrate(PDO $db): void
     {
@@ -80,6 +80,17 @@ class DatabaseMigration
                 ");
 
                 self::registerVersion($db, 5);
+            }
+
+            if ($version < 6) {
+                // Payments completed after their order was cancelled
+                $db->exec("
+                    ALTER TABLE payment
+                    MODIFY status ENUM('pending','succeeded','failed','refund_due')
+                        NOT NULL DEFAULT 'pending'
+                ");
+
+                self::registerVersion($db, 6);
             }
             
         } finally {
