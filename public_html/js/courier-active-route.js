@@ -30,6 +30,7 @@ const cancelButton = document.getElementById("cancelOrder");
 let route = null;
 let busy = false;
 let map = null;             // Leaflet map, redrawn when the stops change
+let heldFilter = "all";
 
 
 /* ---------------------------------------------------------
@@ -93,8 +94,7 @@ async function reloadRoute() {
     loadHeldOrders();
 }
 
-// Orders set aside on RTO hold from routes that already ended: still
-// this courier's, waiting for the client to pay (WP4)
+// Orders set aside on RTO hold from routes that already ended (WP4)
 async function loadHeldOrders() {
     const section = document.getElementById("heldSection");
     const list = document.getElementById("heldOrders");
@@ -111,7 +111,10 @@ async function loadHeldOrders() {
 
     held.forEach(function (order) {
         const card = el("li", "order-card");
+        card.dataset.payment = order.rto_fee_paid ? "ready" : "waiting";
+
         const head = el("div", "order-card-head");
+
         head.append(
             el("strong", "", "Order #" + order.order_id + " · " + order.delivery_type),
             order.rto_fee_paid
@@ -120,22 +123,81 @@ async function loadHeldOrders() {
         );
 
         const places = el("div", "order-places");
+
         const from = el("div");
         from.append(el("span", "", "From"), order.origin_address);
+
         const to = el("div");
         to.append(el("span", "", "To"), order.dest_address);
+
         places.append(from, to);
 
         const rto = el("div", "rto-box");
-        card.append(head, places,
-            el("div", "order-meta", order.client_name + " · weighed " + order.real_weight_kg + " kg (declared " + order.declared_weight_kg + " kg)"),
-            rto);
+
+        card.append(
+            head,
+            places,
+            el("div", "order-meta", order.client_name),
+            rto
+        );
+
         list.append(card);
 
         renderRtoPayment(order, rto);
     });
+
+    updateHeldFilters();
 }
 
+// Update held order filters and their counters
+function updateHeldFilters() {
+    const cards = Array.from(
+        document.querySelectorAll("#heldOrders .order-card")
+    );
+
+    const waiting = cards.filter(function (card) {
+        return card.dataset.payment === "waiting";
+    }).length;
+
+    const ready = cards.filter(function (card) {
+        return card.dataset.payment === "ready";
+    }).length;
+
+    document.getElementById("heldAllCount").textContent = cards.length;
+    document.getElementById("heldWaitingCount").textContent = waiting;
+    document.getElementById("heldReadyCount").textContent = ready;
+
+    let visible = 0;
+
+    cards.forEach(function (card) {
+        const matches = heldFilter === "all" ||
+            card.dataset.payment === heldFilter;
+
+        card.hidden = !matches;
+
+        if (matches) {
+            visible++;
+        }
+    });
+
+    document.getElementById("heldFilterEmpty").hidden = visible !== 0;
+
+    document.querySelectorAll(".held-filter").forEach(function (button) {
+        const active = button.dataset.filter === heldFilter;
+
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-pressed", String(active));
+    });
+}
+
+
+// Filter orders without requesting data from the server again
+document.querySelectorAll(".held-filter").forEach(function (button) {
+    button.addEventListener("click", function () {
+        heldFilter = button.dataset.filter;
+        updateHeldFilters();
+    });
+});
 
 /* ---------------------------------------------------------
    2. SMALL HELPERS
@@ -585,7 +647,11 @@ function renderOrders() {
         const weight = stop.real_weight_kg !== null
             ? stop.real_weight_kg + " kg (weighed)"
             : stop.declared_weight_kg + " kg declared";
-        card.append(el("div", "order-meta", stop.client_name + " · " + weight + " · " + stop.volume_m3 + " m³"));
+        if (stop.order_status === "rto_hold") {
+            card.append(el("div", "order-meta", stop.client_name + " · " + stop.volume_m3 + " m³"));
+        } else {
+            card.append(el("div", "order-meta", stop.client_name + " · " + weight + " · " + stop.volume_m3 + " m³"));
+        }
 
         if (stop.notes) {
             card.append(el("div", "order-note", stop.notes));
@@ -660,82 +726,183 @@ async function moveStop(index, direction) {
    6. RTO PAYMENT STATUS (WP4)
    --------------------------------------------------------- */
 
-// Shows the reason for the hold, payment deadline and resolution options
-function renderRtoPayment(stop, box) {
-    const reason = el("p", "order-meta");
-    const fee = el("div");
-    const deadline = el("div", "order-meta");
-    const paymentStatus = el("span", "badge badge-warning");
-    paymentStatus.setAttribute("role", "status");
-    const message = el("p", "text-muted", "Do not deliver this order while it is on hold.");
+// Creates a labelled detail inside an RTO card
+function createRtoDetail(label, value, extraClass) {
+    const detail = el("div", "rto-detail");
+    const content = el(
+        "span",
+        "rto-detail-value" + (extraClass ? " " + extraClass : ""),
+        value
+    );
 
-    const checkButton = el("button", "btn btn-outline btn-small", "Check Payment Status");
+    detail.append(
+        el("span", "rto-detail-label", label),
+        content
+    );
+
+    return { element: detail, value: content };
+}
+
+
+// Shows the weight discrepancy, additional fee and resolution options
+function renderRtoPayment(stop, box) {
+
+    // Weight discrepancy
+    const weightRow = el("div", "rto-details-row");
+
+    const declared = createRtoDetail(
+        "Declared weight",
+        Number(stop.declared_weight_kg) + " kg"
+    );
+
+    const actual = createRtoDetail(
+        "Actual weight",
+        Number(stop.real_weight_kg) + " kg",
+        "rto-weight-actual"
+    );
+
+    weightRow.append(declared.element, actual.element);
+
+
+    // Additional fee and payment deadline
+    const paymentRow = el("div", "rto-details-row");
+
+    const fee = createRtoDetail(
+        "Additional fee",
+        "€" + Number(stop.rto_extra_fee).toFixed(2)
+    );
+
+    const deadline = createRtoDetail(
+        "Payment deadline",
+        ""
+    );
+
+    paymentRow.append(fee.element, deadline.element);
+
+
+    // Format the payment deadline
+    function showDeadline(value) {
+        if (value) {
+            const date = new Date(value.replace(" ", "T"));
+
+            deadline.value.textContent = date.toLocaleString("en-GB", {
+                dateStyle: "medium",
+                timeStyle: "short"
+            });
+        } else {
+            deadline.value.textContent = "—";
+        }
+    }
+
+    showDeadline(stop.rto_payment_deadline);
+
+
+    // Payment actions
+    const actions = el("div", "rto-actions");
+
+    const checkButton = el(
+        "button",
+        "btn btn-outline btn-small",
+        "Check Payment Status"
+    );
     checkButton.type = "button";
 
-    const resumeButton = el("button", "btn btn-success btn-small", "Resume Delivery");
+    const resumeButton = el(
+        "button",
+        "btn btn-success btn-small",
+        "Resume Delivery"
+    );
     resumeButton.type = "button";
     resumeButton.hidden = true;
 
-    const paymentError = el("span", "error-message");
+    actions.append(checkButton, resumeButton);
 
-    box.append(reason, fee, deadline, paymentStatus, message, checkButton, resumeButton, paymentError);
+
+    // Only display extra messages when necessary
+    const paymentNotice = el("p", "order-meta");
+    paymentNotice.setAttribute("role", "status");
+    paymentNotice.hidden = true;
+
+    const paymentError = el("span", "error-message");
+    paymentError.setAttribute("role", "alert");
+    paymentError.hidden = true;
+
+    box.append(
+        weightRow,
+        paymentRow,
+        paymentNotice,
+        actions,
+        paymentError
+    );
+
 
     // Read the latest RTO information from the server
     async function checkPayment() {
         checkButton.disabled = true;
         resumeButton.hidden = true;
+
         paymentError.textContent = "";
-        paymentStatus.className = "badge badge-warning";
-        paymentStatus.textContent = "Checking payment...";
+        paymentError.hidden = true;
+
+        paymentNotice.textContent = "";
+        paymentNotice.hidden = true;
 
         try {
             const result = await fleetRequest(
                 "api/rto.php?order_id=" + encodeURIComponent(stop.order_id)
             );
 
-            reason.textContent = result.rto_reason ||
-                ("Declared " + result.declared_weight_kg + " kg, weighed " + result.real_weight_kg + " kg.");
+            declared.value.textContent =
+                Number(result.declared_weight_kg) + " kg";
 
-            fee.textContent = "Additional fee: €" + Number(result.rto_extra_fee).toFixed(2);
+            actual.value.textContent =
+                Number(result.real_weight_kg) + " kg";
 
-            // Display the payment deadline assigned to this order
-            if (result.rto_payment_deadline) {
-                const date = new Date(result.rto_payment_deadline.replace(" ", "T"));
+            fee.value.textContent =
+                "€" + Number(result.rto_extra_fee).toFixed(2);
 
-                deadline.textContent = "Payment deadline: " + date.toLocaleString("en-GB", {
-                    dateStyle: "medium",
-                    timeStyle: "short"
-                });
-            } else {
-                deadline.textContent = "";
+            showDeadline(result.rto_payment_deadline);
+
+            const paid = Number(result.rto_extra_fee) === 0 ||
+                result.payment_confirmed;
+
+            stop.rto_fee_paid = paid;
+
+            // Update the original badge in the top-right corner
+            const card = box.closest(".order-card");
+
+            if (card) {
+                const badge = card.querySelector(".order-card-head .badge");
+
+                if (badge) {
+                    badge.className = paid
+                        ? "badge badge-success"
+                        : "badge badge-danger";
+
+                    badge.textContent = paid
+                        ? "Client paid · ready to resume"
+                        : "Set aside · awaiting payment";
+                }
+
+                // Update the filters for orders from previous routes
+                if (card.closest("#heldOrders")) {
+                    card.dataset.payment = paid ? "ready" : "waiting";
+                    updateHeldFilters();
+                }
             }
 
-            if (Number(result.rto_extra_fee) === 0) {
-                paymentStatus.className = "badge badge-info";
-                paymentStatus.textContent = "No additional payment required";
-                message.textContent = "The delivery can be resumed.";
-                resumeButton.hidden = false;
+            // Only show the relevant action
+            deadline.element.hidden = paid;
+            checkButton.hidden = paid;
+            resumeButton.hidden = !paid;
 
-            } else if (result.payment_confirmed) {
-                paymentStatus.className = "badge badge-success";
-                paymentStatus.textContent = "Payment confirmed";
-                message.textContent = "Additional fee paid. The delivery can be resumed.";
-                resumeButton.hidden = false;
+            // Keep exceptional payment information visible
+            if (!paid && result.deadline_expired) {
+                paymentNotice.hidden = false;
 
-            } else if (result.payment_pending) {
-                paymentStatus.className = "badge badge-warning";
-                paymentStatus.textContent = "Payment pending";
-                message.textContent = "Waiting for payment confirmation.";
-
-            } else if (result.deadline_expired) {
-                paymentStatus.className = "badge badge-danger";
-                paymentStatus.textContent = "Payment deadline expired";
-                message.textContent = "This order is awaiting automatic expiration.";
-
-            } else {
-                paymentStatus.className = "badge badge-warning";
-                paymentStatus.textContent = "Awaiting payment";
-                message.textContent = "Waiting for the client to pay the additional fee.";
+                paymentNotice.textContent = result.payment_pending
+                    ? "Payment deadline expired. Awaiting payment confirmation."
+                    : "Payment deadline expired. Awaiting automatic expiration.";
             }
 
         } catch (error) {
@@ -745,29 +912,39 @@ function renderRtoPayment(stop, box) {
                 try {
                     const currentRoute = await fetchActiveRoute();
                     const held = await fetchHeldOrders();
-                    const stillHeld = held.some(function (order) { return order.order_id === stop.order_id; }) ||
-                        (currentRoute !== null && currentRoute.stops.some(function (currentStop) {
+
+                    const stillHeld = held.some(function (order) {
+                        return order.order_id === stop.order_id;
+                    }) || (
+                        currentRoute !== null &&
+                        currentRoute.stops.some(function (currentStop) {
                             return currentStop.order_id === stop.order_id &&
                                 currentStop.order_status === "rto_hold";
-                        }));
+                        })
+                    );
 
                     if (!stillHeld) {
                         await reloadRoute();
                         return;
                     }
+
                 } catch (reloadError) {
                     paymentError.textContent = reloadError.message;
+                    paymentError.hidden = false;
                 }
             }
 
-            paymentStatus.className = "badge badge-danger";
-            paymentStatus.textContent = "Payment status unavailable";
+            checkButton.hidden = false;
+            resumeButton.hidden = true;
+
             paymentError.textContent = error.message;
+            paymentError.hidden = false;
 
         } finally {
             checkButton.disabled = false;
         }
     }
+
 
     // Resume the delivery after payment confirmation
     resumeButton.addEventListener("click", async function () {
@@ -778,7 +955,9 @@ function renderRtoPayment(stop, box) {
         busy = true;
         resumeButton.disabled = true;
         checkButton.disabled = true;
+
         paymentError.textContent = "";
+        paymentError.hidden = true;
 
         try {
             const result = await fleetRequest("api/rto.php", {
@@ -800,6 +979,7 @@ function renderRtoPayment(stop, box) {
 
         } catch (error) {
             paymentError.textContent = error.message;
+            paymentError.hidden = false;
 
         } finally {
             busy = false;
