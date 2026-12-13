@@ -411,6 +411,22 @@ class RouteService
                 throw new DomainException('This route has already ended.', 409);
             }
 
+            // Prevent cancellation while collected parcels are still awaiting delivery
+            $stops = $this->routeDAO->getStops($routeId);
+
+            foreach ($stops as $stop) {
+                if (
+                    in_array($stop['order_status'], ['initiated', 'in_progress'], true) &&
+                    $stop['reweighed_at'] !== null &&
+                    $stop['delivered_at'] === null
+                ) {
+                    throw new DomainException(
+                        'Cannot cancel the route while collected parcels are awaiting delivery.',
+                        409
+                    );
+                }
+            }            
+            
             // Orders on RTO hold are not released: they stay set aside and
             // linked to this courier until the client pays (WP4)
             $released = $this->routeDAO->releaseOrders($routeId);
