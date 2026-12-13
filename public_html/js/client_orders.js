@@ -13,17 +13,17 @@
    1. THE ORDERS come from api/orders.php, the same
    data as My Orders and the courier pages.
    --------------------------------------------------------- */
-const STATUS_STEPS = ["Pending Payment", "Paid", "Initiated", "In Progress", "Completed"];
+const STATUS_STEPS = ["Awaiting Payment", "Paid", "Courier Assigned", "On the Way", "Delivered"];
 
 const STATUS_LABELS = {
-    pending_payment: "Pending Payment",
+    pending_payment: "Awaiting Payment",
     paid: "Paid",
-    initiated: "Initiated",
-    in_progress: "In Progress",
-    rto_hold: "RTO Hold",
-    rto_expired: "RTO Expired",
-    completed: "Completed",
-    returned: "Returned",
+    initiated: "Courier Assigned",
+    in_progress: "On the Way",
+    rto_hold: "Extra Fee Due",
+    rto_expired: "Not Delivered",
+    completed: "Delivered",
+    returned: "Returned to Sender",
     cancelled: "Cancelled"
 };
 
@@ -219,7 +219,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // Initial order payment (WP1)
-    if (status === 'Pending Payment') {
+    if (status === 'Awaiting Payment') {
         const paymentPanel = document.getElementById('initialPaymentPanel');
         const paymentButton = document.getElementById('initialPaymentButton');
         const paymentMessage = document.getElementById('initialPaymentMessage');
@@ -258,7 +258,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Proof of Delivery only exists for delivered orders
     const podAction = document.getElementById('podAction');
 
-    if (status !== 'Completed' || !order.pod_type) {
+    if (status !== 'Delivered' || !order.pod_type) {
         podAction.innerHTML = '';
 
         const note = document.createElement('p');
@@ -266,11 +266,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (status === 'Cancelled') {
             note.textContent = 'This order was cancelled, so there is no proof of delivery.';
-        } else if (status === 'RTO Expired') {
-            note.textContent = 'The RTO payment deadline expired, so there is no proof of delivery.';
-        } else if (status === 'Returned') {
+        } else if (status === 'Not Delivered') {
+            note.textContent = 'The extra fee was not paid in time, so the parcel was not delivered.';
+        } else if (status === 'Returned to Sender') {
             note.textContent = 'This order was returned to its origin.';
-        } else if (status === 'Completed') {
+        } else if (status === 'Delivered') {
             note.textContent = 'No proof of delivery is available.';
         } else {
             note.textContent = 'The proof of delivery will be available once the order is delivered.';
@@ -373,49 +373,49 @@ function renderStatusSteps(status) {
         line.style.width = '100%';
         line.style.backgroundColor = 'var(--danger)';
         
-    } else if (status === 'RTO Resolved') {
+    } else if (status === 'Extra Fee Paid') {
         steps = [
-            { label: 'Pending Payment', state: 'completed', mark: '✓' },
+            { label: 'Awaiting Payment', state: 'completed', mark: '✓' },
             { label: 'Paid', state: 'completed', mark: '✓' },
-            { label: 'Initiated', state: 'completed', mark: '✓' },
-            { label: 'RTO Resolved', state: 'completed', mark: '✓' },
-            { label: 'In Progress', state: '', mark: '5' },
-            { label: 'Completed', state: '', mark: '6' }
+            { label: 'Courier Assigned', state: 'completed', mark: '✓' },
+            { label: 'Extra Fee Paid', state: 'completed', mark: '✓' },
+            { label: 'On the Way', state: '', mark: '5' },
+            { label: 'Delivered', state: '', mark: '6' }
         ];
 
         line.style.width = '60%';
         line.style.backgroundColor = 'var(--success)';
 
-    } else if (status === 'RTO Hold') {
+    } else if (status === 'Extra Fee Due') {
         steps = [
-            { label: 'Pending Payment', state: 'completed', mark: '✓' },
+            { label: 'Awaiting Payment', state: 'completed', mark: '✓' },
             { label: 'Paid', state: 'completed', mark: '✓' },
-            { label: 'Initiated', state: 'completed', mark: '✓' },
-            { label: 'RTO Hold', state: 'warning', mark: '!' },
-            { label: 'In Progress', state: '', mark: '5' },
-            { label: 'Completed', state: '', mark: '6' }
+            { label: 'Courier Assigned', state: 'completed', mark: '✓' },
+            { label: 'Extra Fee Due', state: 'warning', mark: '!' },
+            { label: 'On the Way', state: '', mark: '5' },
+            { label: 'Delivered', state: '', mark: '6' }
         ];
 
         line.style.width = '60%';
         line.style.background = 'linear-gradient(to right, var(--success) 66.67%, var(--warning) 66.67%)';
 
-    } else if (status === 'RTO Expired') {
+    } else if (status === 'Not Delivered') {
         steps = [
             { label: 'Paid', state: 'completed', mark: '✓' },
-            { label: 'RTO Hold', state: 'completed', mark: '✓' },
-            { label: 'RTO Expired', state: 'cancelled', mark: '✕' }
+            { label: 'Extra Fee Due', state: 'completed', mark: '✓' },
+            { label: 'Not Delivered', state: 'cancelled', mark: '✕' }
         ];
 
         line.style.width = '100%';
         line.style.backgroundColor = 'var(--danger)';
 
-    } else if (status === 'Returned') {
+    } else if (status === 'Returned to Sender') {
         steps = [
-            { label: 'Pending Payment', state: 'completed', mark: '✓' },
+            { label: 'Awaiting Payment', state: 'completed', mark: '✓' },
             { label: 'Paid', state: 'completed', mark: '✓' },
-            { label: 'Initiated', state: 'completed', mark: '✓' },
-            { label: 'RTO Hold', state: 'warning', mark: '!' },
-            { label: 'Returned', state: 'cancelled', mark: '✕' }
+            { label: 'Courier Assigned', state: 'completed', mark: '✓' },
+            { label: 'Extra Fee Due', state: 'warning', mark: '!' },
+            { label: 'Returned to Sender', state: 'cancelled', mark: '✕' }
         ];
 
         line.style.width = '100%';
@@ -425,7 +425,7 @@ function renderStatusSteps(status) {
         const reached = Math.max(0, STATUS_STEPS.indexOf(status));   // 0, 1, 2, 3 or 4
 
         steps = STATUS_STEPS.map((label, index) => {
-            if (index < reached || status === 'Completed') {
+            if (index < reached || status === 'Delivered') {
                 return { label: label, state: 'completed', mark: '✓' };
             }
             if (index === reached) {
@@ -486,7 +486,7 @@ async function renderRtoPanel(order, orderId, status) {
 
     // Panel heading and payment status
     const heading = createElement('div', 'rto-panel-heading');
-    const title = createElement('h3', '', 'Return to Origin');
+    const title = createElement('h3', '', 'Your parcel is on hold');
     const badge = createElement('span', 'badge badge-info', 'Checking payment status...');
 
     heading.append(title, badge);
@@ -508,7 +508,7 @@ async function renderRtoPanel(order, orderId, status) {
     const reason = createElement(
         'p',
         'rto-reason',
-        'The actual shipment weight exceeds the declared weight.'
+        'Your parcel weighs more than you declared, so it is on hold until you pay the difference. If it is not paid by the deadline, it will not be delivered.'
     );
 
     const weightGrid = createElement('div', 'rto-weight-grid');
@@ -559,7 +559,7 @@ async function renderRtoPanel(order, orderId, status) {
     }
 
     if (Number(order.rto_distance_adjustment) > 0) {
-        addBreakdownRow('RTO distance charge', money(order.rto_distance_adjustment));
+        addBreakdownRow('Extra distance charge', money(order.rto_distance_adjustment));
     }
 
     if (order.rto_extra_fee != null) {
@@ -614,7 +614,7 @@ async function renderRtoPanel(order, orderId, status) {
         const pendingPaymentId = result.data.pending_payment_id;
 
         // Verify outstanding payments directly with the gateway
-        if (status === 'RTO Hold' && paymentStatus === 'pending' && pendingPaymentId) {
+        if (status === 'Extra Fee Due' && paymentStatus === 'pending' && pendingPaymentId) {
             try {
                 const verified = await CMSPayments.verifyPayment(
                     Number(pendingPaymentId)
@@ -639,7 +639,7 @@ async function renderRtoPanel(order, orderId, status) {
             order.rto_payment_deadline;
 
         // Show the payment deadline only when relevant
-        if (deadlineValue && status === 'RTO Hold' &&
+        if (deadlineValue && status === 'Extra Fee Due' &&
             !['succeeded', 'not_required'].includes(paymentStatus)) {
 
             const deadline = new Date(deadlineValue.replace(' ', 'T'));
@@ -658,22 +658,22 @@ async function renderRtoPanel(order, orderId, status) {
         }
 
         // Adapt the panel to the current payment and delivery status
-        if (status === 'RTO Expired' || status === 'Returned') {
+        if (status === 'Not Delivered' || status === 'Returned to Sender') {
             panel.classList.add('rto-closed');
             panel.replaceChildren();
 
             const closedTitle = createElement(
                 'h3',
                 '',
-                status === 'Returned'
+                status === 'Returned to Sender'
                     ? 'Order Returned'
-                    : 'RTO Payment Deadline Expired'
+                    : 'Payment deadline passed'
             );
 
             const closedMessage = createElement(
                 'p',
                 'rto-reason',
-                status === 'Returned'
+                status === 'Returned to Sender'
                     ? (Number(order.rto_extra_fee) > 0 && paymentStatus !== 'succeeded'
                         ? 'The shipment was returned to its origin following an unpaid additional fee due to a weight discrepancy.'
                         : 'The shipment was returned to its origin.')
@@ -687,7 +687,7 @@ async function renderRtoPanel(order, orderId, status) {
         } else if (paymentStatus === 'succeeded' || paymentStatus === 'not_required') {
             panel.hidden = true;
 
-            if (status === 'RTO Hold') {
+            if (status === 'Extra Fee Due') {
                 panel.hidden = false;
                 panel.classList.add('rto-resolved');
                 panel.replaceChildren();
@@ -696,25 +696,25 @@ async function renderRtoPanel(order, orderId, status) {
                     'h3',
                     '',
                     paymentStatus === 'succeeded'
-                        ? '✓ Additional Payment Confirmed'
-                        : '✓ RTO Resolved'
+                        ? '✓ Extra Fee Paid'
+                        : '✓ Extra Fee Paid'
                 );
 
                 const resolvedMessage = createElement(
                     'p',
                     'rto-reason',
-                    'Awaiting delivery resumption.'
+                    'Thank you! Your courier will resume the delivery soon.'
                 );
 
                 panel.append(resolvedTitle, resolvedMessage);
 
-                return 'RTO Resolved';
+                return 'Extra Fee Paid';
             }
 
             return status;
 
-        } else if (status === 'RTO Hold' && paymentStatus === 'pending') {
-            title.textContent = 'Additional Payment Required';
+        } else if (status === 'Extra Fee Due' && paymentStatus === 'pending') {
+            title.textContent = 'Extra Fee Required';
             badge.className = 'badge badge-warning';
             badge.textContent = 'Payment Pending';
             badge.hidden = true;
@@ -727,15 +727,15 @@ async function renderRtoPanel(order, orderId, status) {
 
             paymentButton.hidden = deadlineExpired && !pendingPaymentId;
 
-        } else if (status === 'RTO Hold' && deadlineExpired) {
-            title.textContent = 'Return to Origin — Deadline Expired';
+        } else if (status === 'Extra Fee Due' && deadlineExpired) {
+            title.textContent = 'Your parcel is on hold: deadline passed';
             badge.className = 'badge badge-danger';
             badge.textContent = 'Payment Deadline Expired';
 
             paymentMessage.textContent = 'The payment deadline has ended. The order is awaiting automatic expiration.';
 
-        } else if (status === 'RTO Hold' && paymentStatus === 'unpaid') {
-            title.textContent = 'Additional Payment Required';
+        } else if (status === 'Extra Fee Due' && paymentStatus === 'unpaid') {
+            title.textContent = 'Extra Fee Required';
             badge.className = 'badge badge-warning';
             badge.textContent = 'Awaiting Payment';
             badge.hidden = true;
@@ -747,7 +747,7 @@ async function renderRtoPanel(order, orderId, status) {
 
         } else {
             badge.className = 'badge badge-info';
-            badge.textContent = 'RTO History';
+            badge.textContent = 'Extra fee history';
         }
 
         // Reuse the shared payment system (WP1)

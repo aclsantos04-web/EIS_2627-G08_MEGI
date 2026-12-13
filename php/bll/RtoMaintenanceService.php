@@ -39,6 +39,9 @@ class RtoMaintenanceService
             // Confirma primeiro os pagamentos que ainda estão pendentes
             $this->reconcilePendingPayments();
 
+            // Retoma as encomendas cujo encargo adicional já foi pago
+            $this->rtoService->resumePaidHolds();
+
             // Expira as encomendas cujo prazo terminou sem pagamento
             $this->rtoService->expireOverdueOrders();
 

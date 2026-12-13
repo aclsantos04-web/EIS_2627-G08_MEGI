@@ -9,17 +9,19 @@
    The list is also updated after a successful payment.
    ========================================================= */
 
+// [name shown to the client, badge colour, short explanation]
+// Same names as the Order Details page (client_orders.js)
 const ORDER_STATUSES = {
-    pending_payment: ["Pending Payment", "badge-warning"],
-    paid: ["Paid", "badge-success"],
-    initiated: ["Initiated", "badge-warning"],
-    in_progress: ["In Progress", "badge-info"],
-    rto_hold: ["RTO Hold", "badge-warning"],
-    rto_resolved: ["RTO Resolved", "badge-success"],
-    rto_expired: ["RTO Expired", "badge-danger"],
-    completed: ["Completed", "badge-success"],
-    returned: ["Returned", "badge-warning"],
-    cancelled: ["Cancelled", "badge-danger"]
+    pending_payment: ["Awaiting Payment", "badge-warning", "Pay to send it to a courier"],
+    paid: ["Paid", "badge-success", "Finding a courier"],
+    initiated: ["Courier Assigned", "badge-info", "Pickup coming soon"],
+    in_progress: ["On the Way", "badge-info", "Your parcel is travelling"],
+    rto_hold: ["Extra Fee Due", "badge-warning", "Heavier than declared: on hold"],
+    rto_resolved: ["Extra Fee Paid", "badge-success", "Delivery will resume"],
+    rto_expired: ["Not Delivered", "badge-danger", "Extra fee not paid in time"],
+    completed: ["Delivered", "badge-success", ""],
+    returned: ["Returned to Sender", "badge-warning", ""],
+    cancelled: ["Cancelled", "badge-danger", ""]
 };
 
 let ordersRequestId = 0;
@@ -243,6 +245,14 @@ function renderOrders() {
 
         statusCell.append(badge);
 
+        // One short line saying what the status means for the client
+        if (status[2] && !outstanding) {
+            const hint = document.createElement("small");
+            hint.className = "order-status-hint";
+            hint.textContent = status[2];
+            statusCell.append(hint);
+        }
+
         if (outstanding) {
             const amount = document.createElement("small");
             amount.className = "order-amount-due";
@@ -258,21 +268,31 @@ function renderOrders() {
 
         actions.className = "order-actions";
 
+        // Every action is a button of the same size, in the same order:
+        // pay (main action), View Details, then Cancel (destructive) last
+        let cancelButton = null;
+
         if (outstanding) {
-            actions.append(outstanding.actions);
+            cancelButton = outstanding.actions.querySelector(".cancel-order-button");
+            actions.append(...Array.from(outstanding.actions.children)
+                .filter(function (button) { return button !== cancelButton; }));
         }
 
         const link = document.createElement("a");
         link.href = "client_orders.html?order=" + order.order_id;
-        link.className = "order-details-link";
+        link.className = "btn btn-outline btn-small";
         link.textContent = "View Details";
 
-        // Avoid duplicate links for RTO payments
+        // "Pay Extra Fee" already opens Order Details
         if (!outstanding ||
             outstanding.payment.purpose !== "rto_adjustment" ||
             Number(outstanding.payment.deadline_expired) === 1) {
 
             actions.append(link);
+        }
+
+        if (cancelButton) {
+            actions.append(cancelButton);
         }
 
         actionCell.append(actions);

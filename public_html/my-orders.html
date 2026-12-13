@@ -107,11 +107,11 @@
 
         .order-history-table th:nth-child(1) { width: 6%; }
         .order-history-table th:nth-child(2) { width: 11%; }
-        .order-history-table th:nth-child(3) { width: 23%; }
-        .order-history-table th:nth-child(4) { width: 23%; }
+        .order-history-table th:nth-child(3) { width: 20%; }
+        .order-history-table th:nth-child(4) { width: 20%; }
         .order-history-table th:nth-child(5) { width: 14%; }
-        .order-history-table th:nth-child(6) { width: 12%; }
-        .order-history-table th:nth-child(7) { width: 11%; }
+        .order-history-table th:nth-child(6) { width: 13%; }
+        .order-history-table th:nth-child(7) { width: 16%; }
 
         .order-history-table .order-id {
             font-weight: 600;
@@ -133,30 +133,42 @@
             font-size: 14px;
         }
 
+        /* Actions: buttons of the same width, stacked
+           (pay, View Details, Cancel) */
         .order-actions,
         .pending-payment-actions {
             display: flex;
             flex-direction: column;
-            align-items: flex-start;
+            align-items: stretch;
             gap: 6px;
+            max-width: 150px;
         }
 
-        .order-details-link {
-            color: var(--primary);
+        .order-actions .btn {
+            width: 100%;
+            justify-content: center;
+            text-align: center;
+            white-space: nowrap;
+            padding: 6px 10px;
             font-size: 12px;
-            text-decoration: none;
         }
 
-        .order-details-link:hover {
-            text-decoration: underline;
-        }
-
-        .pending-payment-actions .cancel-order-button {
-            background: transparent;
-            border: none;
+        /* Cancel: same button shape, in red */
+        .order-actions .cancel-order-button {
+            background: #fff;
+            border: 1px solid var(--danger);
             color: var(--danger);
-            padding: 0;
+        }
+
+        .order-actions .cancel-order-button:hover {
+            background: #fdecea;
+        }
+
+        .order-status-hint {
+            display: block;
+            margin-top: 5px;
             font-size: 12px;
+            color: var(--muted);
         }
 
         #paymentMessage {
@@ -340,7 +352,7 @@
                 <div class="orders-summary-card">
                     <span class="summary-label">Total outstanding</span>
                     <strong id="totalOutstanding">—</strong>
-                    <small>Including RTO charges</small>
+                    <small>Including extra weight fees</small>
                 </div>
             </div>
 
@@ -424,8 +436,8 @@
 
 <!-- Top bar (notifications + user menu), built by js/topbar.js -->
 <script src="js/payments.js"></script>
-<script src="js/my-orders.js"></script>
-<script src="js/payment-panel.js?v=7"></script>
+<script src="js/my-orders.js?v=8"></script>
+<script src="js/payment-panel.js?v=8"></script>
 <script src="js/topbar.js"
         data-role="Client"
         data-profile="client_profile.html"></script>

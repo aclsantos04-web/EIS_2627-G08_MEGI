@@ -224,7 +224,9 @@ class OrderDAO
                 AND rs.attempt_no = o.attempt
             LEFT JOIN route r
                 ON r.route_id = rs.route_id
-                AND r.status <> 'cancelled'
+                -- An order set aside on hold (WP4) stays with its courier,
+                -- even if that route has since ended
+                AND (r.status <> 'cancelled' OR o.status IN ('rto_hold', 'rto_expired'))
             LEFT JOIN `user` u
                 ON u.user_id = r.courier_id
             LEFT JOIN vehicle v

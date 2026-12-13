@@ -231,7 +231,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             ["Order", "#" + payment.order_id],
             ["Payment type", payment.purpose === "order"
                 ? "Order Payment"
-                : "RTO Adjustment"],
+                : "Extra Weight Fee"],
             ["Payment date", payment.paid_at || "Unavailable"],
             ["Currency", "EUR"],
             ["Status", "PAID"]
@@ -332,7 +332,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
                 const type = payment.purpose === "order"
                     ? "Order Payment"
-                    : "RTO Adjustment";
+                    : "Extra Weight Fee";
 
                 const date = String(payment.created_at)
                     .replace(
@@ -433,7 +433,7 @@ historyRows.append(row);
 
             reviewLink.href = "client_orders.html?order=" + payment.order_id;
             reviewLink.className = "btn btn-primary btn-small";
-            reviewLink.textContent = "Review & Pay";
+            reviewLink.textContent = "Pay Extra Fee";
 
             actions.append(reviewLink);
 
@@ -475,7 +475,7 @@ historyRows.append(row);
                     if (!payment.pending_payment_id) {
 
                         showMessage(
-                            "The RTO payment deadline has expired."
+                            "The deadline to pay the extra fee has passed."
                         );
 
                         await loadPayments();
@@ -491,7 +491,7 @@ historyRows.append(row);
                     if (result.status === "failed") {
 
                         showMessage(
-                            "The RTO payment deadline has expired. A new payment cannot be initiated."
+                            "The deadline to pay the extra fee has passed, so a new payment can no longer be started."
                         );
                     }
 
@@ -534,7 +534,7 @@ historyRows.append(row);
             cancelButton.type = "button";
 
             cancelButton.className =
-                "btn btn-outline btn-small cancel-order-button";
+                "btn btn-small cancel-order-button";
 
             cancelButton.textContent = "Cancel Order";
 

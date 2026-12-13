@@ -118,7 +118,7 @@ async function loadHeldOrders() {
         head.append(
             el("strong", "", "Order #" + order.order_id + " · " + order.delivery_type),
             order.rto_fee_paid
-                ? el("span", "badge badge-success", "Client paid · ready to resume")
+                ? el("span", "badge badge-success", "Client paid · resuming")
                 : el("span", "badge badge-danger", "Set aside · awaiting payment")
         );
 
@@ -314,7 +314,7 @@ function showProgress() {
         hints.push((held.length - heldPaid) + " set aside (awaiting payment)");
     }
     if (heldPaid > 0) {
-        hints.push(heldPaid + " paid by the client, ready to resume");
+        hints.push(heldPaid + " paid by the client, resuming");
     }
 
     const returned = activeStops.filter(function (stop) {
@@ -455,7 +455,7 @@ function showNextStop(points) {
             el("p", "next-address", onHold.length > 0
                 ? "Every other order is finished. Order " + onHold.map(numberOf).join(", ") +
                   (onHold.every(function (stop) { return stop.rto_fee_paid; })
-                      ? " was paid by the client: resume it below."
+                      ? " was paid by the client and is being resumed."
                       : " is set aside until the client pays.")
                 : "Every order on this route is finished.")
         );
@@ -596,7 +596,7 @@ function stageOf(stop) {
     }
     if (stop.order_status === "rto_hold") {
         return stop.rto_fee_paid
-            ? { text: "Client paid · ready to resume", badge: "badge-success" }
+            ? { text: "Client paid · resuming", badge: "badge-success" }
             : { text: "Set aside · awaiting payment", badge: "badge-danger" };
     }
     if (stop.picked_up) {
@@ -878,7 +878,7 @@ function renderRtoPayment(stop, box) {
                         : "badge badge-danger";
 
                     badge.textContent = paid
-                        ? "Client paid · ready to resume"
+                        ? "Client paid · resuming"
                         : "Set aside · awaiting payment";
                 }
 
@@ -889,9 +889,18 @@ function renderRtoPayment(stop, box) {
                 }
             }
 
-            // Only show the relevant action
+            // Paid: the server resumes the order by itself (back onto this
+            // route, or as a reserved offer on Available Orders), so there
+            // is nothing to press. Reload to show where it went.
             deadline.element.hidden = paid;
-            resumeButton.hidden = !paid;
+            resumeButton.hidden = true;
+
+            if (paid) {
+                paymentNotice.hidden = false;
+                paymentNotice.textContent = "The client paid the extra fee: the order is resumed automatically " +
+                    "(back on your route, or on Available Orders if the route has ended or the vehicle is full).";
+                setTimeout(reloadRoute, 3000);
+            }
 
             // Keep exceptional payment information visible
             if (!paid && result.deadline_expired) {

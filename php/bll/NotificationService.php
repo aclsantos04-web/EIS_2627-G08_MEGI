@@ -150,7 +150,7 @@ class NotificationService
             $list[] = (int) $held['rto_fee_paid'] === 1
                 ? $this->item(
                     'ti-circle-check',
-                    'The client paid the extra fee for order #' . $orderId . ': you can resume the delivery.',
+                    'The client paid the extra fee for order #' . $orderId . ': it will be resumed automatically.',
                     'courier-active-route.html'
                 )
                 : $this->item(

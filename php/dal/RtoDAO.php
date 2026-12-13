@@ -123,6 +123,57 @@ class RtoDAO
         return $order === false ? null : $order;
     }
 
+    // Same as getHeldOrderForUpdate, for any courier (automatic resume
+    // after the client pays the extra fee)
+    public function getHeldOrderAnyCourierForUpdate(int $orderId): ?array
+    {
+        $sql = "
+            SELECT
+                o.*,
+                r.route_id,
+                r.courier_id,
+                r.status AS route_status
+            FROM orders o
+            INNER JOIN route_stop rs
+                ON rs.order_id = o.order_id
+                AND rs.attempt_no = o.attempt
+            INNER JOIN route r
+                ON r.route_id = rs.route_id
+            WHERE o.order_id = ?
+              AND o.status = 'rto_hold'
+            FOR UPDATE
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$orderId]);
+
+        $order = $stmt->fetch();
+
+        return $order === false ? null : $order;
+    }
+
+    // Orders on hold whose extra fee is already paid (or there is none):
+    // they are resumed automatically
+    public function getPaidHoldIds(): array
+    {
+        $sql = "
+            SELECT o.order_id
+            FROM orders o
+            WHERE o.status = 'rto_hold'
+              AND (o.rto_extra_fee = 0 OR EXISTS (
+                    SELECT 1
+                    FROM payment p
+                    WHERE p.order_id = o.order_id
+                      AND p.purpose = 'rto_adjustment'
+                      AND p.status = 'succeeded'
+                      AND p.amount = o.rto_extra_fee
+              ))
+            ORDER BY o.order_id
+        ";
+
+        return array_map('intval', $this->db->query($sql)->fetchAll(PDO::FETCH_COLUMN));
+    }
+
     // A encomenda volta ao estado Paid, como nova tentativa de entrega
     // (a rota original já terminou)
     public function reopenAsNewAttempt(int $orderId): bool

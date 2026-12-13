@@ -135,9 +135,10 @@ class RtoService
        RETOMAR ENTREGA
        ======================================================== */
 
+    // Courier's manual "Resume" (api/rto.php). Normally not needed any
+    // more: the order is resumed automatically once the fee is paid.
     public function resolve(int $courierId, int $orderId, string $decision): array
     {
-        // Após pagamento, a encomenda deve retomar o procedimento normal
         if ($decision !== 'resume') {
             throw new InvalidArgumentException('Invalid RTO decision.', 422);
         }
@@ -145,80 +146,22 @@ class RtoService
         $this->db->beginTransaction();
 
         try {
-
-            // ---------- Consultar encomenda ----------
-
             $order = $this->rtoDAO->getHeldOrderForUpdate($orderId, $courierId);
 
             if ($order === null) {
                 throw new DomainException('Order not found among your orders on hold.', 404);
             }
 
-            // (getHeldOrderForUpdate only returns orders on RTO hold)
+            $order['courier_id'] = $courierId;
+            $result = $this->resumeLocked($order, true);
 
-            $routeId = (int) $order['route_id'];
-
-
-            // ---------- Verificar pagamento ----------
-
-            $payments = $this->paymentDAO->getByOrderAndPurposeForUpdate(
-                $orderId, 'rto_adjustment'
-            );
-
-            if (!$this->isAdjustmentPaid($order, $payments)) {
+            if ($result === null) {
                 throw new DomainException('The additional fee has not been paid yet.', 409);
-            }
-
-
-            // ---------- Retomar entrega ----------
-
-            // A rota original já terminou: a encomenda volta para o mesmo
-            // courier como nova entrega (oferta reservada em Available Orders)
-            if (!in_array($order['route_status'], ['initiated', 'in_progress'], true)) {
-
-                if (!$this->rtoDAO->reopenAsNewAttempt($orderId)) {
-                    throw new DomainException('Could not resolve the RTO hold.', 409);
-                }
-
-                (new DispatchProposalDAO())->createReserved($orderId, $courierId, self::RESERVED_OFFER_HOURS);
-
-                $this->db->commit();
-
-                return [
-                    'order_id' => $orderId,
-                    'route_id' => null,
-                    'status' => 'paid',
-                    'decision' => 'resume',
-                    'payment_confirmed' => true,
-                    'route_finished' => true,
-                    'message' => 'RTO resolved. The order is waiting for you in Available Orders.'
-                ];
-            }
-
-            // A rota ainda está ativa: a encomenda volta a essa rota
-            // Verifica se o veículo suporta a carga após reintegrar esta encomenda
-            $this->validateVehicleCapacity($routeId, $orderId);
-
-            // Repõe o estado da encomenda de acordo com o estado atual da rota
-            $newStatus = $order['route_status'] === 'initiated'
-                ? 'initiated'
-                : 'in_progress';
-
-            if (!$this->rtoDAO->resolveHold($orderId, $newStatus)) {
-                throw new DomainException('Could not resolve the RTO hold.', 409);
             }
 
             $this->db->commit();
 
-            return [
-                'order_id' => $orderId,
-                'route_id' => $routeId,
-                'status' => $newStatus,
-                'decision' => 'resume',
-                'payment_confirmed' => true,
-                'route_finished' => false,
-                'message' => 'RTO resolved. Delivery can continue.'
-            ];
+            return $result;
 
         } catch (Throwable $e) {
 
@@ -228,6 +171,120 @@ class RtoService
 
             throw $e;
         }
+    }
+
+
+    /* ========================================================
+       RETOMAR AUTOMATICAMENTE APÓS O PAGAMENTO
+       ======================================================== */
+
+    // Called inside the caller's transaction, right after the extra-fee
+    // payment is confirmed (PaymentService)
+    public function resumeIfPaid(int $orderId): void
+    {
+        $order = $this->rtoDAO->getHeldOrderAnyCourierForUpdate($orderId);
+
+        if ($order !== null) {
+            $this->resumeLocked($order, false);
+        }
+    }
+
+    // Safety net run with the RTO maintenance (on requests): resumes any
+    // paid hold that is still waiting, e.g. one that did not fit the
+    // vehicle while its route was running
+    public function resumePaidHolds(): int
+    {
+        $resumed = 0;
+
+        foreach ($this->rtoDAO->getPaidHoldIds() as $orderId) {
+
+            $this->db->beginTransaction();
+
+            try {
+                $order = $this->rtoDAO->getHeldOrderAnyCourierForUpdate($orderId);
+
+                if ($order !== null && $this->resumeLocked($order, false) !== null) {
+                    $resumed++;
+                }
+
+                $this->db->commit();
+
+            } catch (Throwable $e) {
+
+                if ($this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+
+                error_log('Automatic RTO resume failed: ' . $e->getMessage());
+            }
+        }
+
+        return $resumed;
+    }
+
+    // Resumes a locked order on hold whose extra fee is paid (WP4):
+    // - route still running: back onto it (the parcel is in the vehicle),
+    //   if the load fits; otherwise it waits and is retried later
+    // - route already ended: a reserved offer for the same courier on
+    //   Available Orders (he chooses a vehicle and can pool it)
+    // Returns null when the fee is not paid (or it must wait).
+    private function resumeLocked(array $order, bool $manual): ?array
+    {
+        $orderId = (int) $order['order_id'];
+        $routeId = (int) $order['route_id'];
+        $courierId = (int) $order['courier_id'];
+
+        $payments = $this->paymentDAO->getByOrderAndPurposeForUpdate($orderId, 'rto_adjustment');
+
+        if (!$this->isAdjustmentPaid($order, $payments)) {
+            return null;
+        }
+
+        // Route already ended: new delivery, offered to the same courier
+        if (!in_array($order['route_status'], ['initiated', 'in_progress'], true)) {
+
+            if (!$this->rtoDAO->reopenAsNewAttempt($orderId)) {
+                throw new DomainException('Could not resolve the RTO hold.', 409);
+            }
+
+            (new DispatchProposalDAO())->createReserved($orderId, $courierId, self::RESERVED_OFFER_HOURS);
+
+            return [
+                'order_id' => $orderId,
+                'route_id' => null,
+                'status' => 'paid',
+                'decision' => 'resume',
+                'payment_confirmed' => true,
+                'route_finished' => true,
+                'message' => 'The order is waiting for you in Available Orders.'
+            ];
+        }
+
+        // Route still running: back onto it if the vehicle can carry it
+        try {
+            $this->validateVehicleCapacity($routeId, $orderId);
+        } catch (DomainException $tooHeavy) {
+            if ($manual) {
+                throw $tooHeavy;
+            }
+            return null;               // retried by resumePaidHolds later
+        }
+
+        $newStatus = $order['route_status'] === 'initiated' ? 'initiated' : 'in_progress';
+
+        if (!$this->rtoDAO->resolveHold($orderId, $newStatus)) {
+            throw new DomainException('Could not resolve the RTO hold.', 409);
+        }
+
+        return [
+            'order_id' => $orderId,
+            'route_id' => $routeId,
+            'status' => $newStatus,
+            'decision' => 'resume',
+            'payment_confirmed' => true,
+            'route_finished' => false,
+            'message' => 'The order is back on your route.'
+        ];
     }
 
 

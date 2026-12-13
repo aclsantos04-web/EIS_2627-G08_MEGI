@@ -10,6 +10,7 @@
 require_once __DIR__ . '/../dal/Database.php';
 require_once __DIR__ . '/../dal/PaymentDAO.php';
 require_once __DIR__ . '/MockGatewayService.php';
+require_once __DIR__ . '/RtoService.php';
 
 class PaymentService
 {
@@ -476,8 +477,13 @@ $remote = $gateway->createPayment(
                 $order['status'] = 'paid';
             }
 
-            // RTO settlement is recorded separately.
-            // Operational release is handled by WP4.
+            // Extra fee paid (WP4): the order is resumed straight away,
+            // back onto the courier's running route or as a reserved
+            // offer on his Available Orders (RtoService)
+
+            if ($payment['purpose'] === 'rto_adjustment') {
+                (new RtoService())->resumeIfPaid((int) $order['order_id']);
+            }
 
         } elseif (in_array(
             $remoteStatus,
