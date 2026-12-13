@@ -284,9 +284,12 @@ function renderVehicles() {
     if (route.vehicle !== null) {
         vehicleSelect.value = String(route.vehicle.vehicle_id);
     }
-    vehicleSelect.disabled = route.vehicle !== null;
-        // Display the assigned vehicle instead of a disabled selector
-    const assigned = route.vehicle !== null;
+    // Allow vehicle changes before the route starts
+    vehicleSelect.disabled = isStarted();
+
+    // Display the assigned vehicle once the route has started
+    const assigned = route.vehicle !== null && isStarted();
+    
     const assignedVehicle = document.getElementById("assignedVehicle");
 
     vehicleSelect.hidden = assigned;
@@ -309,7 +312,9 @@ function renderVehicles() {
 
 // One quiet line: what is still on board / to collect, and how full the vehicle is
 function showLoad() {
-    const id = route.vehicle !== null ? String(route.vehicle.vehicle_id) : vehicleSelect.value;
+    const id = isStarted() && route.vehicle !== null
+    ? String(route.vehicle.vehicle_id)
+    : vehicleSelect.value;
     const vehicle = route.vehicles.find(function (v) { return String(v.vehicle_id) === id; });
 
     let text = "Load: " + route.load.weight_kg + " kg · " + route.load.volume_m3 + " m³";
