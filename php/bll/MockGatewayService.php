@@ -57,7 +57,7 @@ class MockGatewayService
             ],
 
             'return_url' => $redirectUrl
-                ?? $this->config['redirect_url']
+                ?? $this->getReturnUrl()
         ];
 
         $response = $this->request(
@@ -72,6 +72,31 @@ class MockGatewayService
 
 
     /* ---------- Verify an existing payment ---------- */
+    
+        // Builds the return URL according to the current Apache installation
+    private function getReturnUrl(): string
+    {
+        $host = $_SERVER['HTTP_HOST'] ?? '';
+        $scriptName = $_SERVER['SCRIPT_NAME'] ?? '';
+
+        // Local installations may use different project paths and ports
+        if (
+            !preg_match('/^(localhost|127\.0\.0\.1)(:\d{1,5})?$/i', $host) ||
+            $scriptName === ''
+        ) {
+            return $this->config['redirect_url'];
+        }
+
+        $scheme = !empty($_SERVER['HTTPS']) &&
+            $_SERVER['HTTPS'] !== 'off'
+            ? 'https'
+            : 'http';
+
+        $basePath = rtrim(dirname(dirname($scriptName)), '/');
+
+        return $scheme . '://' . $host .
+            $basePath . '/my-orders.html';
+    }
 
     public function getPayment(
         string $gatewayReference

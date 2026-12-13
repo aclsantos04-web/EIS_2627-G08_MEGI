@@ -154,8 +154,9 @@ class DispatchProposalDAO
         $sql = "
             SELECT
                 u.user_id AS courier_id,
-                MAX(v.max_weight_kg) AS max_weight_kg,
-                MAX(v.max_vol_m3) AS max_vol_m3,
+                v.vehicle_id,
+                v.max_weight_kg,
+                v.max_vol_m3,
                 (
                     SELECT o.dest_lat
                     FROM route_stop s
@@ -211,7 +212,7 @@ class DispatchProposalDAO
                     AND d.review_status = 'validated'
                     AND d.expiry_date >= CURDATE()
               )
-            GROUP BY u.user_id
+            
         ";
 
         return $this->db->query($sql)->fetchAll();
