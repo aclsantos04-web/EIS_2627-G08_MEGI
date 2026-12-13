@@ -1440,19 +1440,78 @@ select.invalid {
 #rtoPanel:not(.rto-resolved):not(.rto-closed) {
     background-color: #FFFAEB;
     border-color: #D9BC72;
-    padding: 18px 22px;
+    padding: 16px 20px;
 }
 
-.rto-panel-heading {
-    margin-bottom: 6px;
+#rtoPanel .rto-panel-heading {
+    margin-bottom: 4px;
 }
 
-.rto-panel-heading h3 {
-    font-size: 19px;
+#rtoPanel .rto-panel-heading h3 {
+    font-size: 18px;
 }
 
-.rto-panel-grid {
+#rtoPanel .rto-panel-grid {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 8px;
+}
+
+#rtoPanel .rto-weight-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: 550px;
+    margin: 12px auto;
+    gap: 12px;
+}
+
+#rtoPanel .rto-weight-grid::before {
+    display: none;
+}
+
+#rtoPanel .rto-weight-grid > div,
+#rtoPanel .rto-weight-grid > div:last-child {
+    grid-column: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 3px;
+}
+
+#rtoPanel .rto-weight-grid strong,
+#rtoPanel .rto-weight-grid > div:last-child strong {
+    font-size: 20px;
+}
+
+#rtoPanel .rto-breakdown {
+    padding: 8px 0 0;
+    border-left: none;
+    border-top: 1px solid #E5D9BB;
+}
+
+#rtoPanel .rto-breakdown-row {
+    padding: 3px 0;
+    font-size: 13px;
+}
+
+#rtoPanel .rto-adjusted-total {
+    margin-top: 4px;
+    color: var(--text);
+    font-weight: 600;
+}
+
+#rtoPanel .rto-panel-footer {
+    margin-top: 8px;
+    padding-top: 10px;
+    border-color: #E5D9BB;
+}
+
+#rtoPanel .rto-panel-footer strong {
+    font-size: 13px;
+    font-weight: 500;
+}
+
+#rtoPanel .rto-payment-message:empty {
+    display: none;
 }
