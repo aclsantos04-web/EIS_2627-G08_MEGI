@@ -277,7 +277,7 @@ INSERT INTO dispatch_proposal (order_id, courier_id, distance_km, offered_at, ex
   (11, 5, 1.20, NOW() - INTERVAL 61 MINUTE, NOW() - INTERVAL 60 MINUTE, 'accepted', NOW() - INTERVAL 60 MINUTE),
   (14, 4, 2.10, NOW() - INTERVAL 38 MINUTE, NOW() - INTERVAL 37 MINUTE, 'declined', NOW() - INTERVAL 37 MINUTE),
   (14, 5, 4.60, NOW() - INTERVAL 37 MINUTE, NOW() - INTERVAL 36 MINUTE, 'expired', NULL),
-  (13, 6, 5.80, NOW() - INTERVAL 4 MINUTE, NOW() - INTERVAL 3 MINUTE, 'expired', NULL);
+  (13, 6, 5.80, NOW() - INTERVAL 4 MINUTE, NOW() - INTERVAL 3 MINUTE, 'expired', NULL),
   (19, 6, NULL, NOW(), NOW() + INTERVAL 5 MINUTE, 'pending', NULL),
   (20, 6, NULL, NOW(), NOW() + INTERVAL 5 MINUTE, 'pending', NULL),
   (21, 6, NULL, NOW(), NOW() + INTERVAL 5 MINUTE, 'pending', NULL);
