@@ -327,6 +327,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 function renderStatusSteps(status) {
     const tracker = document.getElementById('statusTracker');
     const line = document.getElementById('trackerLine');
+    line.style.background = '';
 
     // remove the old steps, keep the line
     tracker.querySelectorAll('.step').forEach((step) => step.remove());
@@ -340,6 +341,19 @@ function renderStatusSteps(status) {
         ];
         line.style.width = '100%';
         line.style.backgroundColor = 'var(--danger)';
+        
+    } else if (status === 'RTO Resolved') {
+        steps = [
+            { label: 'Pending Payment', state: 'completed', mark: '✓' },
+            { label: 'Paid', state: 'completed', mark: '✓' },
+            { label: 'Initiated', state: 'completed', mark: '✓' },
+            { label: 'RTO Resolved', state: 'completed', mark: '✓' },
+            { label: 'In Progress', state: '', mark: '5' },
+            { label: 'Completed', state: '', mark: '6' }
+        ];
+
+        line.style.width = '60%';
+        line.style.backgroundColor = 'var(--success)';
 
     } else if (status === 'RTO Hold') {
         steps = [
@@ -366,13 +380,15 @@ function renderStatusSteps(status) {
 
     } else if (status === 'Returned') {
         steps = [
+            { label: 'Pending Payment', state: 'completed', mark: '✓' },
             { label: 'Paid', state: 'completed', mark: '✓' },
-            { label: 'RTO Hold', state: 'completed', mark: '✓' },
-            { label: 'Returned', state: 'completed', mark: '✓' }
+            { label: 'Initiated', state: 'completed', mark: '✓' },
+            { label: 'RTO Hold', state: 'warning', mark: '!' },
+            { label: 'Returned', state: 'cancelled', mark: '✕' }
         ];
 
         line.style.width = '100%';
-        line.style.backgroundColor = 'var(--danger)';
+        line.style.background = 'linear-gradient(to right, var(--success) 50%, var(--warning) 75%, var(--danger) 100%)';
 
     } else {
         const reached = Math.max(0, STATUS_STEPS.indexOf(status));   // 0, 1, 2, 3 or 4
@@ -590,29 +606,59 @@ async function renderRtoPanel(order, orderId, status) {
         }
 
         // Adapt the panel to the current payment and delivery status
-        if (status === 'RTO Expired') {
-            title.textContent = 'Return to Origin — Expired';
-            badge.className = 'badge badge-danger';
-            badge.textContent = 'Payment Deadline Expired';
+        if (status === 'RTO Expired' || status === 'Returned') {
+            panel.classList.add('rto-closed');
+            panel.replaceChildren();
 
-            paymentMessage.textContent = 'The delivery will not continue. The original payment will not be refunded.';
+            const closedTitle = createElement(
+                'h3',
+                '',
+                status === 'Returned'
+                    ? 'Order Returned'
+                    : 'RTO Payment Deadline Expired'
+            );
 
-            const expiredAt = result.data.rto_expired_at || order.rto_expired_at;
+            const closedMessage = createElement(
+                'p',
+                'rto-reason',
+                status === 'Returned'
+                    ? (Number(order.rto_extra_fee) > 0 && paymentStatus !== 'succeeded'
+                        ? 'The shipment was returned to its origin following an unpaid additional fee due to a weight discrepancy.'
+                        : 'The shipment was returned to its origin.')
+                    : 'The additional fee was not paid within the deadline. The delivery will not continue and the original payment will not be refunded.'
+            );
 
-            if (expiredAt) {
-                deadlineInfo.textContent = 'Expired on: ' +
-                    new Date(expiredAt.replace(' ', 'T')).toLocaleString('en-GB');
+            panel.append(closedTitle, closedMessage);
+
+            return status;
+
+        } else if (paymentStatus === 'succeeded' || paymentStatus === 'not_required') {
+            panel.hidden = true;
+
+            if (status === 'RTO Hold') {
+                panel.hidden = false;
+                panel.classList.add('rto-resolved');
+                panel.replaceChildren();
+
+                const resolvedTitle = createElement(
+                    'h3',
+                    '',
+                    paymentStatus === 'succeeded'
+                        ? '✓ Additional Payment Confirmed'
+                        : '✓ RTO Resolved'
+                );
+
+                const resolvedMessage = createElement(
+                    'p',
+                    'rto-reason',
+                    'Awaiting delivery resumption.'
+                );
+
+                panel.append(resolvedTitle, resolvedMessage);
+
+                return 'RTO Resolved';
             }
 
-        } else if (status === 'Returned') {
-            title.textContent = 'Return to Origin — Returned';
-            badge.className = 'badge badge-info';
-            badge.textContent = 'Returned';
-
-            paymentMessage.textContent = 'The shipment was returned to its origin.';
-
-         } else if (paymentStatus === 'succeeded' || paymentStatus === 'not_required') {
-            panel.hidden = true;
             return status;
 
         } else if (status === 'RTO Hold' && paymentStatus === 'pending') {

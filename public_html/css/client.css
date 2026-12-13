@@ -1375,3 +1375,39 @@ select.invalid {
         padding-top: 10px;
     }
 }
+
+/* RTO resolved confirmation */
+#rtoPanel.rto-resolved {
+    background-color: var(--success-bg);
+    border-color: var(--success);
+    padding: 14px 18px;
+}
+
+#rtoPanel.rto-resolved h3 {
+    color: var(--success);
+    font-size: 16px;
+    margin: 0 0 4px;
+}
+
+#rtoPanel.rto-resolved .rto-reason {
+    color: var(--success);
+    margin: 0;
+}
+
+/* RTO returned or expired notice */
+#rtoPanel.rto-closed {
+    background-color: var(--danger-bg);
+    border-color: var(--danger);
+    padding: 14px 18px;
+}
+
+#rtoPanel.rto-closed h3 {
+    color: var(--danger);
+    font-size: 16px;
+    margin: 0 0 4px;
+}
+
+#rtoPanel.rto-closed .rto-reason {
+    margin: 0;
+    color: var(--danger);
+}
