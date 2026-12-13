@@ -55,7 +55,8 @@ try {
     $deadlineExpired = $paymentDAO->hasRtoDeadlineExpired($orderId);
 
     $paymentStatus = $extraFee === 0.0 ? 'not_required' : 'unpaid';
-
+    $pendingPaymentId = null;
+    
     foreach ($payments as $payment) {
 
         if ($payment['purpose'] !== 'rto_adjustment') {
@@ -73,6 +74,10 @@ try {
 
         if ($payment['status'] === 'pending') {
             $paymentStatus = 'pending';
+
+            if ($pendingPaymentId === null && !empty($payment['gateway_reference'])) {
+                $pendingPaymentId = (int) $payment['payment_id'];
+            }
         }
     }
 
@@ -80,6 +85,7 @@ try {
         'order_id' => $orderId,
         'order_status' => $order['status'],
         'payment_status' => $paymentStatus,
+        'pending_payment_id' => $paymentStatus === 'pending' ? $pendingPaymentId : null,
         'amount' => $extraFee,
         'rto_payment_deadline' => $order['rto_payment_deadline'],
         'rto_expired_at' => $order['rto_expired_at'],

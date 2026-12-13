@@ -585,7 +585,28 @@ async function renderRtoPanel(order, orderId, status) {
             status = STATUS_LABELS[order.status] || order.status;
         }
 
-        const paymentStatus = result.data.payment_status;
+        let paymentStatus = result.data.payment_status;
+        const pendingPaymentId = result.data.pending_payment_id;
+
+        // Verify outstanding payments directly with the gateway
+        if (status === 'RTO Hold' && paymentStatus === 'pending' && pendingPaymentId) {
+            try {
+                const verified = await CMSPayments.verifyPayment(
+                    Number(pendingPaymentId)
+                );
+
+                if (verified.status === 'succeeded') {
+                    paymentStatus = 'succeeded';
+                } else if (verified.status === 'failed') {
+                    window.location.reload();
+                    return status;
+                }
+
+            } catch (error) {
+                console.warn('Could not verify the pending RTO payment.', error);
+            }
+        }
+        
         const deadlineExpired = result.data.deadline_expired === true ||
             Number(result.data.deadline_expired) === 1;
 
@@ -672,7 +693,7 @@ async function renderRtoPanel(order, orderId, status) {
                 ? 'Check Payment Status'
                 : 'Pay ' + money(order.rto_extra_fee);
 
-            paymentButton.hidden = false;
+            paymentButton.hidden = deadlineExpired && !pendingPaymentId;
 
         } else if (status === 'RTO Hold' && deadlineExpired) {
             title.textContent = 'Return to Origin — Deadline Expired';
@@ -701,9 +722,23 @@ async function renderRtoPanel(order, orderId, status) {
             paymentButton.disabled = true;
 
             try {
-                // Expired pending payments are checked through My Orders
+                // Check an existing payment without reopening the checkout
                 if (deadlineExpired) {
-                    window.location.href = 'my-orders.html';
+                    if (!pendingPaymentId) {
+                        throw new Error('No external payment is available for verification.');
+                    }
+
+                    const verified = await CMSPayments.verifyPayment(
+                        Number(pendingPaymentId)
+                    );
+
+                    if (verified.status === 'pending') {
+                        paymentMessage.textContent = 'The payment is still awaiting confirmation.';
+                        paymentButton.disabled = false;
+                    } else {
+                        window.location.reload();
+                    }
+
                     return;
                 }
 
