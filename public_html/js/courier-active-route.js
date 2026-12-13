@@ -198,26 +198,38 @@ function showStatus() {
     cancelButton.textContent = route.stops.length === 1 ? "Cancel Order" : "Cancel Route";
 }
 
-// Progress bar at the top: "1 of 3 orders delivered"
+// Progress bar based on pickups and deliveries
 function showProgress() {
     const done = route.progress.done;
     const total = route.progress.total;
 
-    document.getElementById("progressText").textContent =
-        done + " of " + total + (total === 1 ? " order" : " orders") + " delivered";
-    document.getElementById("progressFill").style.width =
-        (total === 0 ? 0 : Math.round((done / total) * 100)) + "%";
-
+    // Count parcels collected but not yet delivered
     const pickedUp = route.stops.filter(function (stop) {
         return stop.picked_up && !isFinished(stop) && stop.order_status !== "rto_hold";
     }).length;
+
+    // Each order has two stages: pickup and delivery
+    const collected = done + pickedUp;
+    const progress = total === 0
+        ? 0
+        : Math.round(((collected + done) / (total * 2)) * 100);
+
+    document.getElementById("progressText").textContent =
+        collected + " of " + total + " collected · " +
+        done + " of " + total + " delivered";
+
+    document.getElementById("progressFill").style.width = progress + "%";
+
     const hints = [];
+
     if (pickedUp > 0) {
         hints.push(pickedUp + " in the vehicle");
     }
+
     if (route.progress.on_hold > 0) {
         hints.push(route.progress.on_hold + " set aside (awaiting payment)");
     }
+
     document.getElementById("progressHint").textContent = hints.join(" · ");
 }
 

@@ -122,6 +122,16 @@
 
         /* ---------- Orders on the route ---------- */
         .orders-section { margin-top: 32px; }
+                .route-main {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            min-width: 0;
+        }
+
+        .route-main .orders-section {
+            margin-top: 0;
+        }
 
         .orders-section > p { color: var(--muted); margin-top: -4px; }
 
@@ -249,7 +259,16 @@
                 <div class="route-layout">
 
                     <!-- Map: green pins = pickups, red = drop-offs; the number is the order's number below -->
-                    <div id="map"></div>
+                    <div class="route-main">
+                        <div id="map"></div>
+
+                        <!-- One card per order on the route -->
+                        <section class="orders-section">
+                            <h2>Orders on this route</h2>
+                            <p id="ordersHint"></p>
+                            <ol class="route-orders" id="routeStops"></ol>
+                        </section>
+                    </div>
 
                     <aside class="route-panel">
 
@@ -289,12 +308,6 @@
                     </aside>
                 </div>
 
-                <!-- One card per order on the route -->
-                <section class="orders-section">
-                    <h2>Orders on this route</h2>
-                    <p id="ordersHint"></p>
-                    <ol class="route-orders" id="routeStops"></ol>
-                </section>
             </div>
             <!-- Orders set aside on RTO hold from routes that already ended (WP4) -->
             <section class="orders-section" id="heldSection" hidden>
