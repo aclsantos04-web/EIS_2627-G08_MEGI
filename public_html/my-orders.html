@@ -16,6 +16,83 @@
 
     <!-- Specific styles for the client order history table -->
     <style>
+
+        /* Outstanding payments summary */
+        .orders-summary {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .orders-summary-card {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 6px;
+            padding: 18px;
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            font-family: inherit;
+            text-align: left;
+        }
+
+        button.orders-summary-card {
+            cursor: pointer;
+        }
+
+        button.orders-summary-card:hover {
+            border-color: var(--primary);
+            background: var(--page-soft);
+        }
+
+        .summary-label {
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .orders-summary-card strong {
+            color: var(--primary);
+            font-size: 26px;
+            font-weight: 600;
+        }
+
+        .orders-summary-card small {
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        /* Order filters */
+        .order-filters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .order-filter {
+            padding: 9px 16px;
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            background: #fff;
+            color: var(--text);
+            font-family: inherit;
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        .order-filter:hover {
+            border-color: var(--primary);
+        }
+
+        .order-filter.active {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: #fff;
+        }
+
+        /* Compact order history table */
         .order-history-table {
             table-layout: fixed;
             min-width: 1050px;
@@ -23,120 +100,80 @@
 
         .order-history-table th,
         .order-history-table td {
-            padding: 14px 12px;
+            padding: 14px 16px;
             vertical-align: middle;
+            overflow-wrap: anywhere;
         }
 
         .order-history-table th:nth-child(1) { width: 6%; }
         .order-history-table th:nth-child(2) { width: 11%; }
-        .order-history-table th:nth-child(3) { width: 24%; }
-        .order-history-table th:nth-child(4) { width: 24%; }
-        .order-history-table th:nth-child(5) { width: 15%; }
-        .order-history-table th:nth-child(6) { width: 13%; }
-        .order-history-table th:nth-child(7) { width: 7%; }
-
-        .order-history-table .order-address {
-            white-space: normal;
-            overflow-wrap: anywhere;
-        }
-
-        .order-history-table .address-place {
-            display: block;
-            color: #1B4B91;
-            font-size: 14px;
-            font-weight: 600;
-            white-space: normal;
-            margin-bottom: 3px;
-        }
-
-        .order-history-table .address-details {
-            display: block;
-            font-size: 12px;
-            line-height: 1.5;
-        }
-
-        .order-history-table .order-products {
-            font-size: 13px;
-            white-space: normal;
-            overflow-wrap: anywhere;
-        }
-
-        .order-history-table .order-products div + div {
-            margin-top: 3px;
-        }
-
-        .order-history-table .order-products small {
-            display: block;
-            font-size: 12px;
-            margin-top: 3px;
-        }
+        .order-history-table th:nth-child(3) { width: 23%; }
+        .order-history-table th:nth-child(4) { width: 23%; }
+        .order-history-table th:nth-child(5) { width: 14%; }
+        .order-history-table th:nth-child(6) { width: 12%; }
+        .order-history-table th:nth-child(7) { width: 11%; }
 
         .order-history-table .order-id {
             font-weight: 600;
         }
 
-        .order-history-table td:nth-child(2) {
-            white-space: nowrap;
+        .order-date,
+        .order-products,
+        .order-amount-due {
+            display: block;
+            margin-top: 5px;
+            font-size: 12px;
+            color: var(--muted);
+            font-weight: 400;
+        }
+
+        .delivery-route {
+            color: var(--primary);
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .order-actions,
+        .pending-payment-actions {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 6px;
+        }
+
+        .order-details-link {
+            color: var(--primary);
+            font-size: 12px;
+            text-decoration: none;
+        }
+
+        .order-details-link:hover {
+            text-decoration: underline;
+        }
+
+        .pending-payment-actions .cancel-order-button {
+            background: transparent;
+            border: none;
+            color: var(--danger);
+            padding: 0;
+            font-size: 12px;
+        }
+
+        #paymentMessage {
             font-size: 13px;
+            margin-bottom: 12px;
         }
 
-        .order-history-table th:last-child,
-        .order-history-table td:last-child {
-            text-align: center;
+        #paymentMessage:empty {
+            display: none;
         }
+
+        @media (max-width: 600px) {
+            .orders-summary {
+                grid-template-columns: 1fr;
+            }
+        }        
         
-        
-/* Pending payments - compact table */
-
-#pendingPaymentsSection {
-    width: 100%;
-    max-width: 880px;
-    margin-bottom: 24px;
-}
-
-#pendingPaymentsSection h2 {
-    margin-bottom: 14px;
-    font-size: 20px;
-}
-
-#paymentMessage:empty {
-    display: none;
-}
-
-#pendingPaymentsSection .orders-table {
-    width: 100%;
-    min-width: 580px;
-    table-layout: auto;
-}
-
-#pendingPaymentsSection th,
-#pendingPaymentsSection td {
-    padding: 12px 16px;
-    vertical-align: middle;
-}
-
-#pendingPaymentsSection th:last-child,
-#pendingPaymentsSection td:last-child {
-    width: 1%;
-    white-space: nowrap;
-}
-
-.pending-payment-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.pending-payment-actions .cancel-order-button {
-    background-color: #ffffff;
-    border: 1px solid #e1b8b8;
-    color: #a33b3b;
-}
-
-.pending-payment-actions .cancel-order-button:hover {
-    background-color: #fff0f0;
-}
-
 #paymentHistorySection {
     width: 100%;
     max-width: 880px;
@@ -183,6 +220,66 @@
     color: #a33b3b;
 }
 
+        /* Address formatting */
+        .order-history-table .order-address {
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+
+        .order-history-table .address-place {
+            display: block;
+            color: var(--primary);
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 3px;
+        }
+
+        .order-history-table .address-details {
+            display: block;
+            font-size: 12px;
+            line-height: 1.5;
+        }
+
+        .order-history-table .order-products {
+            display: table-cell;
+            font-size: 13px;
+            color: var(--text);
+        }
+
+        .order-history-table td:nth-child(2) {
+            white-space: nowrap;
+            font-size: 13px;
+        }
+
+        /* Payment History shortcut */
+        .orders-page-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+
+        .orders-page-header h1 {
+            margin: 0;
+        }
+
+        .payment-history-shortcut {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        #paymentHistorySection {
+            scroll-margin-top: 100px;
+        }
+
     </style>
     
     
@@ -223,33 +320,42 @@
         <main class="app-content orders-content">
 
             <h1>My Orders</h1>
+            
+            <div class="orders-page-header">
+                <h1>My Orders</h1>
 
-<section id="pendingPaymentsSection" hidden>
+                <a href="#paymentHistorySection" class="btn btn-outline payment-history-shortcut">
+                    <i class="ti ti-history" aria-hidden="true"></i>
+                    Payment History
+                    <i class="ti ti-arrow-down" aria-hidden="true"></i>
+                </a>
+            </div>
 
-    <h2>Pending Payments</h2>
+            <!-- Outstanding payments summary -->
+            <div class="orders-summary">
+                <button type="button" class="orders-summary-card" id="paymentsRequiredCard">
+                    <span class="summary-label">Payments required</span>
+                    <strong id="paymentsRequiredCount">—</strong>
+                    <small>View outstanding orders</small>
+                </button>
 
-    <p id="paymentMessage" role="status" aria-live="polite"></p>
+                <div class="orders-summary-card">
+                    <span class="summary-label">Total outstanding</span>
+                    <strong id="totalOutstanding">—</strong>
+                    <small>Including RTO charges</small>
+                </div>
+            </div>
 
-    <div class="table-wrap">
+            <!-- Order filters -->
+            <div class="order-filters">
+                <button type="button" class="order-filter active" data-filter="all">All Orders</button>
+                <button type="button" class="order-filter" data-filter="required" id="actionRequiredFilter">Action Required</button>
+                <button type="button" class="order-filter" data-filter="active">Active</button>
+                <button type="button" class="order-filter" data-filter="finished">Finished</button>
+                <button type="button" class="order-filter" data-filter="returned">Returned</button>
+            </div>
 
-        <table class="orders-table">
-
-            <thead>
-                <tr>
-                    <th>Order</th>
-                    <th>Payment Type</th>
-                    <th>Amount</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-
-            <tbody id="pendingPaymentRows"></tbody>
-
-        </table>
-
-    </div>
-
-</section>
+            <p id="paymentMessage" role="status" aria-live="polite"></p>
 
 
             <!-- "View" is a link to the details page. ?order=1001 tells that
@@ -268,7 +374,6 @@
                             <th>Destination</th>
                             <th>Products</th>
                             <th>Status</th>
-                            <th>Actions</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -297,6 +402,7 @@
                     <th>Payment Type</th>
                     <th>Amount</th>
                     <th>Status</th>
+                    <th>Receipt</th>
                 </tr>
             </thead>
 
@@ -322,7 +428,7 @@
 <script src="js/orders.js"></script>
 <script src="js/payments.js"></script>
 <script src="js/my-orders.js"></script>
-<script src="js/payment-panel.js?v=4"></script>
+<script src="js/payment-panel.js?v=5"></script>
 <script src="js/topbar.js"
         data-name="Marta Ferreira"
         data-role="Client"

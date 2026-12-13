@@ -22,6 +22,9 @@ const ORDER_STATUSES = {
 };
 
 let ordersRequestId = 0;
+let allOrders = [];
+let outstandingPayments = null;
+let activeFilter = "all";
 
 // Displays the address using its stored order
 function createAddressCell(address) {
@@ -47,6 +50,7 @@ function createAddressCell(address) {
             streetPattern.test(legacyParts[0]) &&
             /^[\p{L}\s.'-]+$/u.test(legacyParts[1]) &&
             !streetPattern.test(legacyParts[1])) {
+
             place = legacyParts[1];
             addressDetails = legacyParts[0];
         }
@@ -97,12 +101,174 @@ function createProductsCell(products) {
     return cell;
 }
 
+// Retrieves the outstanding payment associated with an order
+function getOutstandingPayment(order) {
+    if (!outstandingPayments) return null;
+
+    return outstandingPayments.find(item =>
+        Number(item.payment.order_id) === Number(order.order_id) &&
+        (
+            (order.status === "pending_payment" && item.payment.purpose === "order") ||
+            (order.status === "rto_hold" && item.payment.purpose === "rto_adjustment")
+        )
+    ) || null;
+}
+
+
+// Updates the selected order filter
+function selectOrderFilter(filter) {
+    activeFilter = filter;
+
+    document.querySelectorAll(".order-filter").forEach(button => {
+        const selected = button.dataset.filter === filter;
+
+        button.classList.toggle("active", selected);
+        button.setAttribute("aria-pressed", String(selected));
+    });
+
+    renderOrders();
+}
+
+
+// Checks whether an order belongs to the selected filter
+function matchesFilter(order) {
+    switch (activeFilter) {
+        case "required":
+            return getOutstandingPayment(order) !== null;
+
+        case "active":
+            return ["paid", "initiated", "in_progress"].includes(order.status) ||
+                (order.status === "rto_hold" &&
+                    outstandingPayments !== null &&
+                    !getOutstandingPayment(order));
+
+        case "finished":
+            return ["completed", "returned", "cancelled", "rto_expired"].includes(order.status);
+
+        case "returned":
+            return order.status === "returned";
+
+        default:
+            return true;
+    }
+}
+
+
+// Updates the outstanding payments summary
+function updateOrdersSummary() {
+    if (outstandingPayments === null) return;
+
+    const count = outstandingPayments.length;
+
+    const total = outstandingPayments.reduce((sum, item) => {
+        return sum + Math.round(Number(item.payment.amount) * 100);
+    }, 0) / 100;
+
+    document.getElementById("paymentsRequiredCount").textContent = count;
+    document.getElementById("totalOutstanding").textContent = "€" + total.toFixed(2);
+    document.getElementById("actionRequiredFilter").textContent =
+        "Action Required (" + count + ")";
+}
+
+
+// Draws the orders using the selected filter
+function renderOrders() {
+    const tableBody = document.getElementById("orderRows");
+    tableBody.replaceChildren();
+
+    const orders = allOrders.filter(matchesFilter);
+
+    if (orders.length === 0) {
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+
+        cell.colSpan = 4;
+        cell.className = "empty-row";
+
+        if (activeFilter === "required" && outstandingPayments === null) {
+            cell.textContent = "Payment information is not available yet.";
+        } else if (allOrders.length === 0) {
+            cell.append("You haven't placed any orders yet. ");
+
+            const link = document.createElement("a");
+            link.href = "client_new_order.html";
+            link.textContent = "Place your first order";
+            cell.append(link);
+        } else {
+            cell.textContent = "No orders match this filter.";
+        }
+
+        row.append(cell);
+        tableBody.append(row);
+        return;
+    }
+
+    orders.forEach(function (order) {
+        const row = document.createElement("tr");
+        const outstanding = getOutstandingPayment(order);
+
+        const idCell = document.createElement("td");
+        idCell.className = "order-id";
+        idCell.textContent = "#" + order.order_id;
+
+        const dateCell = document.createElement("td");
+        dateCell.textContent = new Date(
+            order.created_at.replace(" ", "T")
+        ).toLocaleDateString("en-GB");
+
+        const originCell = createAddressCell(order.origin_address);
+        const destinationCell = createAddressCell(order.dest_address);
+        const productsCell = createProductsCell(order.products);
+
+        // Order status and outstanding amount
+        const statusCell = document.createElement("td");
+        const badge = document.createElement("span");
+
+        const status = ORDER_STATUSES[order.status] ||
+            [order.status, "badge-info"];
+
+        badge.className = "badge " + status[1];
+        badge.textContent = status[0];
+
+        statusCell.append(badge);
+
+        if (outstanding) {
+            const amount = document.createElement("small");
+            amount.className = "order-amount-due";
+            amount.textContent = "€" +
+                Number(outstanding.payment.amount).toFixed(2) + " due";
+
+            statusCell.append(amount);
+        }
+
+        // Available actions for this order
+        const actionCell = document.createElement("td");
+        const actions = document.createElement("div");
+
+        actions.className = "order-actions";
+
+        if (outstanding) {
+            actions.append(outstanding.actions);
+        }
+
+        const link = document.createElement("a");
+        link.href = "client_orders.html?order=" + order.order_id;
+        link.className = "order-details-link";
+        link.textContent = "View Details";
+
+        actions.append(link);
+        actionCell.append(actions);
+
+        row.append(idCell, dateCell, originCell, destinationCell, productsCell, statusCell, actionCell);
+        tableBody.append(row);
+    });
+}
+
+
+// Loads the orders of the logged-in client
 async function loadOrders() {
     const tableBody = document.getElementById("orderRows");
     const requestId = ++ordersRequestId;
-
-    // Load the orders of the logged-in client from the database
-    let orders;
 
     try {
         const response = await fetch("api/orders.php", {
@@ -117,77 +283,45 @@ async function loadOrders() {
             throw new Error(result.error || "Could not load orders.");
         }
 
-        orders = result.data;                // newest first (sorted by the DAO)
+        if (requestId !== ordersRequestId) return;
+
+        allOrders = result.data;
+        renderOrders();
 
     } catch (error) {
         if (requestId !== ordersRequestId) return;
 
         const row = document.createElement("tr");
         const cell = document.createElement("td");
+
         cell.colSpan = 7;
         cell.className = "empty-row";
         cell.textContent = error.message;
+
         row.append(cell);
         tableBody.replaceChildren(row);
-        return;
     }
-
-    // Ignore an older response if a new request has already been made
-    if (requestId !== ordersRequestId) return;
-
-    tableBody.replaceChildren();
-
-    // No orders yet: a friendly message with a link to New Order
-    if (orders.length === 0) {
-        const row = document.createElement("tr");
-        const cell = document.createElement("td");
-        cell.colSpan = 7;
-        cell.className = "empty-row";
-        cell.append("You haven't placed any orders yet. ");
-        const link = document.createElement("a");
-        link.href = "client_new_order.html";
-        link.textContent = "Place your first order";
-        cell.append(link);
-        row.append(cell);
-        tableBody.append(row);
-        return;
-    }
-
-    orders.forEach(function (order) {
-        const row = document.createElement("tr");
-
-        const idCell = document.createElement("td");
-        idCell.className = "order-id";
-        idCell.textContent = "#" + order.order_id;
-
-        const dateCell = document.createElement("td");
-        dateCell.textContent = new Date(order.created_at.replace(" ", "T")).toLocaleDateString("en-GB");
-
-        const originCell = createAddressCell(order.origin_address);
-        const destinationCell = createAddressCell(order.dest_address);
-        const productsCell = createProductsCell(order.products);
-
-        const statusCell = document.createElement("td");
-        const badge = document.createElement("span");
-        const status = ORDER_STATUSES[order.status] || [order.status, "badge-info"];
-        badge.className = "badge " + status[1];
-        badge.textContent = status[0];
-        statusCell.append(badge);
-
-        const actionCell = document.createElement("td");
-        const link = document.createElement("a");
-        link.href = "client_orders.html?order=" + order.order_id;
-        link.className = "btn btn-primary btn-small";
-        link.textContent = "View";
-        actionCell.append(link);
-
-        row.append(idCell, dateCell, originCell, destinationCell, productsCell, statusCell, actionCell);
-        tableBody.append(row);
-    });
 }
 
-// Refresh the order list after a successful payment (payment-panel.js)
-document.addEventListener("cms:payment-confirmed", loadOrders);
-document.addEventListener("cms:order-cancelled", loadOrders);
+
+// Filter buttons
+document.querySelectorAll(".order-filter").forEach(button => {
+    button.addEventListener("click", () => {
+        selectOrderFilter(button.dataset.filter);
+    });
+});
+
+document.getElementById("paymentsRequiredCard").addEventListener("click", () => {
+    selectOrderFilter("required");
+});
+
+
+// Receives the outstanding payments and actions from payment-panel.js
+document.addEventListener("cms:outstanding-payments", event => {
+    outstandingPayments = event.detail;
+
+    updateOrdersSummary();
+    loadOrders();
+});
 
 loadOrders();

@@ -8,8 +8,6 @@
 
 document.addEventListener("DOMContentLoaded", async () => {
 
-    const section = document.getElementById("pendingPaymentsSection");
-    const tableBody = document.getElementById("pendingPaymentRows");
     const message = document.getElementById("paymentMessage");
 
     if (!getPageUser("client")) return;
@@ -20,7 +18,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     function showMessage(text) {
         message.textContent = text;
-        section.hidden = false;
     }
 
     /* ---------- Retrieve outstanding payments ---------- */
@@ -48,8 +45,6 @@ document.addEventListener("DOMContentLoaded", async () => {
                 result.error || "Unable to load payments."
             );
         }
-
-        tableBody.replaceChildren();
 
         const payments = result.data;
 
@@ -98,11 +93,15 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         }
 
-        section.hidden =
-            payments.length === 0 &&
-            !message.textContent;
-
-        payments.forEach(renderPayment);
+        // Send outstanding payments and their actions to My Orders
+        document.dispatchEvent(
+            new CustomEvent("cms:outstanding-payments", {
+                detail: payments.map(payment => ({
+                    payment: payment,
+                    actions: renderPayment(payment)
+                }))
+            })
+        );
 
         await loadPaymentHistory();
     }
@@ -411,67 +410,29 @@ historyRows.append(row);
 
     /* ---------- Render outstanding payment ---------- */
 
-    function renderPayment(payment) {
-
-        const row = document.createElement("tr");
-
-        const type = payment.purpose === "order"
-            ? "Order Payment"
-            : "RTO Adjustment";
-
-        // RTO payment deadline (WP4)
+     function renderPayment(payment) {
 
         const isRto = payment.purpose === "rto_adjustment";
 
         const deadlineExpired =
             isRto && Number(payment.deadline_expired) === 1;
 
-        const typeCell = createCell(type);
-
-        if (isRto && payment.rto_payment_deadline) {
-
-            const deadline = document.createElement("small");
-            deadline.className = "text-muted";
-            deadline.style.display = "block";
-
-            const date = new Date(
-                payment.rto_payment_deadline.replace(" ", "T")
-            );
-
-            deadline.textContent = "Due: " + date.toLocaleString("en-GB", {
-                dateStyle: "medium",
-                timeStyle: "short"
-            });
-
-            typeCell.append(deadline);
-
-            if (deadlineExpired) {
-
-                const expired = document.createElement("span");
-
-                expired.className = "badge badge-danger";
-                expired.textContent = "Deadline Expired";
-
-                typeCell.append(
-                    document.createElement("br"),
-                    expired
-                );
-            }
-        }
-
-        row.append(
-            createCell("#" + payment.order_id),
-            typeCell,
-            createCell(formatCurrency(payment.amount))
-        );
-
-        const actionCell = document.createElement("td");
         const actions = document.createElement("div");
-
         actions.className = "pending-payment-actions";
 
-        actionCell.append(actions);
+        // RTO payments are reviewed in Order Details (WP4)
+        if (isRto && !deadlineExpired) {
+            const reviewLink = document.createElement("a");
 
+            reviewLink.href = "client_orders.html?order=" + payment.order_id;
+            reviewLink.className = "btn btn-primary btn-small";
+            reviewLink.textContent = "Review & Pay";
+
+            actions.append(reviewLink);
+
+            return actions;
+        }
+ 
         /* ---------- Pay Now / Check Payment Status button ---------- */
 
         const payButton = document.createElement("button");
@@ -640,8 +601,7 @@ historyRows.append(row);
             actions.append(cancelButton);
         }
 
-        row.append(actionCell);
-        tableBody.append(row);
+        return actions;
     }
 
     /* ---------- Handle payment outcome ---------- */
