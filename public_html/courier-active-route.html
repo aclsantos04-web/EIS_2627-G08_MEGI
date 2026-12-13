@@ -122,17 +122,6 @@
 
         /* ---------- Orders on the route ---------- */
         .orders-section { margin-top: 32px; }
-                .route-main {
-            display: flex;
-            flex-direction: column;
-            gap: 16px;
-            min-width: 0;
-        }
-
-        .route-main .orders-section {
-            margin-top: 0;
-        }
-
         .orders-section > p { color: var(--muted); margin-top: -4px; }
 
         .route-orders {
@@ -198,6 +187,316 @@
             .route-layout { grid-template-columns: 1fr; }
             #map { height: 360px; }
         }
+ 
+        /* ---------- Route dashboard layout ---------- */
+
+        .progress-block {
+            margin-bottom: 20px;
+        }
+
+        .progress-bar {
+            height: 9px;
+            background: #E1E6EC;
+            border: none;
+        }
+
+        .progress-details {
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 6px 16px;
+            margin-top: 6px;
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        #progressText {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px 20px;
+        }
+
+        #progressText i {
+            margin-right: 4px;
+        }
+
+        /* Top control panel */
+
+        .route-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            background: #fff;
+            padding: 18px 20px;
+            margin-bottom: 20px;
+        }
+
+        .route-control {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 16px;
+        }
+
+        .next-stop {
+            flex: 1;
+            min-width: 240px;
+            border: none;
+            padding: 0;
+            background: transparent;
+        }
+
+        .next-stop .next-kind {
+            color: var(--primary);
+            font-size: 17px;
+        }
+
+        .next-stop .next-address {
+            margin: 4px 0 0;
+            font-size: 14px;
+            color: var(--muted);
+        }
+
+        .next-stop .btn {
+            width: auto;
+            margin: 0;
+        }
+
+        .next-stop .form-group {
+            margin: 0;
+        }
+
+        .next-stop .actual-weight {
+            max-width: 200px;
+        }
+
+        .next-stop .pickup-controls {
+            display: flex;
+            align-items: flex-end;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 12px;
+        }
+
+        .next-stop > a {
+            display: inline-flex;
+            margin-top: 10px;
+            margin-right: 8px;
+        }
+
+        .route-actions {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .route-actions .btn {
+            width: auto;
+            white-space: nowrap;
+        }
+
+        #startDelivery[hidden],
+        #vehicle[hidden],
+        #assignedVehicle[hidden] {
+            display: none !important;
+        }
+
+        #cancelOrder {
+            background: transparent;
+            color: #A12626;
+            border: 1px solid #D7AAAA;
+        }
+
+        #cancelOrder:hover:not(:disabled) {
+            background: #FCE1E1;
+        }
+
+        /* Vehicle and route information */
+
+        .route-overview {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 20px;
+            padding-top: 16px;
+            border-top: 1px solid var(--border);
+        }
+
+        .route-overview .panel-section {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            min-width: 0;
+        }
+
+        .route-overview .panel-section > i {
+            font-size: 25px;
+            color: var(--primary);
+        }
+
+        .overview-content {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .route-overview h3 {
+            font-size: 13px;
+            text-transform: none;
+            letter-spacing: 0;
+            margin: 0 0 5px;
+            font-weight: 400;
+            color: var(--muted);
+        }
+
+        .overview-value {
+            font-size: 14px;
+            font-weight: 600;
+            overflow-wrap: anywhere;
+        }
+
+        .route-overview select {
+            width: 100%;
+        }
+
+        .route-savings {
+            font-size: 12px;
+        }
+
+        /* Map and planned stop sequence */
+
+        .route-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
+            gap: 20px;
+            align-items: start;
+        }
+
+        #map {
+            height: 580px;
+            width: 100%;
+            min-width: 0;
+        }
+
+        .route-orders-panel {
+            margin-top: 0;
+            min-width: 0;
+            max-height: 580px;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+
+        .route-orders-panel h2 {
+            font-size: 19px;
+            margin: 0 0 8px;
+        }
+
+        .route-orders-panel > p {
+            font-size: 13px;
+            margin: 0;
+        }
+
+        #routeStops {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 12px;
+        }
+
+        #routeStops .order-card {
+            padding: 14px;
+            gap: 8px;
+            border: 1px solid var(--border);
+        }
+
+        #routeStops .order-card-head {
+            flex-wrap: wrap;
+        }
+
+        #routeStops .order-card-head strong {
+            font-size: 14px;
+        }
+
+        #routeStops .order-places {
+            font-size: 13px;
+            overflow-wrap: anywhere;
+        }
+
+        #routeStops .order-meta,
+        #routeStops .order-note {
+            font-size: 12px;
+        }
+
+        #routeStops .early-pickup {
+            background: transparent;
+            border: none;
+            text-align: left;
+            padding: 8px 0 0;
+            margin-top: 4px;
+            border-top: 1px solid var(--border);
+            border-radius: 0;
+            font-size: 13px;
+        }
+
+        #routeStops .order-move {
+            justify-content: flex-end;
+        }
+
+        #routeStops .order-move .btn {
+            flex: none;
+            width: auto;
+            border: none;
+            background: transparent;
+            font-size: 12px;
+            padding: 4px 6px;
+        }
+
+        #routeStops .order-move .btn:disabled {
+            display: none;
+        }
+
+        /* Responsive layout */
+
+        @media (max-width: 1100px) {
+            .route-layout {
+                grid-template-columns: 1fr;
+            }
+
+            #map {
+                height: 400px;
+            }
+
+            .route-orders-panel {
+                max-height: none;
+                overflow-y: visible;
+            }
+
+            #routeStops {
+                grid-template-columns:
+                    repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+            }
+        }
+
+        @media (max-width: 700px) {
+            .route-overview {
+                grid-template-columns: 1fr;
+                gap: 14px;
+            }
+
+            .route-actions {
+                width: 100%;
+            }
+
+            .route-actions .btn {
+                flex: 1;
+            }
+
+            #map {
+                height: 320px;
+            }
+        }        
+        
     </style>
     <!-- Who is logged in: accounts.js (users) + session.js (the logged-in user).
          Loaded first, so every script on this page can use them. -->
@@ -250,64 +549,97 @@
 
                 <div class="progress-block">
                     <div class="progress-text">
-                        <strong id="progressText"></strong>
-                        <span class="text-muted" id="progressHint"></span>
+                        <strong>Route progress</strong>
+                        <strong id="progressPercentage">0%</strong>
                     </div>
-                    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progressFill"></div>
+                    </div>
+
+                    <div class="progress-details">
+                        <span id="progressText"></span>
+                        <span id="progressHint" class="text-muted"></span>
+                    </div>
+                </div>
+
+                 <!-- Route controls and information -->
+                <div class="route-panel">
+
+                    <!-- The one thing to do now -->
+                    <div class="route-control">
+                        <section class="next-stop" id="nextStop" aria-live="polite"></section>
+
+                        <div class="route-actions">
+                            <button type="button" id="cancelOrder" class="btn btn-danger">
+                                Cancel Route
+                            </button>
+                            <button type="button" id="startDelivery" class="btn btn-primary">
+                                Start Route
+                            </button>
+                        </div>
+                    </div>
+
+                    <span id="routeError" class="error-message" role="alert"></span>
+
+                    <!-- Vehicle, load and route estimate -->
+                    <div class="route-overview">
+
+                        <section class="panel-section">
+                            <i class="ti ti-truck" aria-hidden="true"></i>
+
+                            <div class="overview-content">
+                                <h3 id="vehicleHeading">
+                                    <label for="vehicle">Vehicle</label>
+                                </h3>
+
+                                <select id="vehicle">
+                                    <option value="" selected>Select Vehicle</option>
+                                </select>
+
+                                <div id="assignedVehicle" class="overview-value" hidden></div>
+                            </div>
+                        </section>
+
+                        <section class="panel-section">
+                            <i class="ti ti-package" aria-hidden="true"></i>
+
+                            <div class="overview-content">
+                                <h3>Total load</h3>
+                                <div class="overview-value" id="routeLoad"></div>
+                            </div>
+                        </section>
+
+                        <section class="panel-section">
+                            <i class="ti ti-route" aria-hidden="true"></i>
+
+                            <div class="overview-content">
+                                <h3>Estimated route</h3>
+                                <div class="overview-value">
+                                    <span id="routeDistance">Calculating...</span> ·
+                                    <span id="routeDuration">Calculating...</span>
+                                </div>
+                            </div>
+                        </section>
+
+                    </div>
+
+                    <div class="route-savings text-muted" id="poolSavings" hidden></div>
                 </div>
 
                 <div class="route-layout">
 
                     <!-- Map: green pins = pickups, red = drop-offs; the number is the order's number below -->
-                    <div class="route-main">
-                        <div id="map"></div>
+                    <div id="map"></div>
 
-                        <!-- One card per order on the route -->
-                        <section class="orders-section">
-                            <h2>Orders on this route</h2>
-                            <p id="ordersHint"></p>
-                            <ol class="route-orders" id="routeStops"></ol>
-                        </section>
-                    </div>
+                    <!-- One card per order on the route -->
+                    <section class="orders-section route-orders-panel">
+                        <h2 id="ordersTitle">Planned stop sequence</h2>
+                        <p id="ordersHint"></p>
+                        <ol class="route-orders" id="routeStops"></ol>
+                    </section>
 
-                    <aside class="route-panel">
-
-                        <!-- The one thing to do now -->
-                        <section class="next-stop" id="nextStop" aria-live="polite"></section>
-
-                        <!-- Distance, time and vehicle -->
-                        <section class="panel-section">
-                            <h3>Route</h3>
-                            <div class="route-facts">
-                                <span id="routeDistance">Calculating...</span> ·
-                                <span id="routeDuration">Calculating...</span>
-                                <div class="muted" id="poolSavings" hidden></div>
-                            </div>
-                        </section>
-
-                        <section class="panel-section">
-                            <h3><label for="vehicle">Vehicle</label></h3>
-                            <select id="vehicle">
-                                <option value="" selected>Select Vehicle</option>
-                            </select>
-                            <div class="route-facts">
-                                <div class="muted" id="routeLoad"></div>
-                            </div>
-                        </section>
-
-                        <span id="routeError" class="error-message" role="alert"></span>
-
-                        <div class="route-actions">
-                            <button type="button" id="startDelivery" class="btn btn-primary">
-                                Start Route
-                            </button>
-                            <button type="button" id="cancelOrder" class="btn btn-danger">
-                                Cancel Route
-                            </button>
-                        </div>
-                    </aside>
-                </div>
-
+                </div>           
             </div>
             <!-- Orders set aside on RTO hold from routes that already ended (WP4) -->
             <section class="orders-section" id="heldSection" hidden>

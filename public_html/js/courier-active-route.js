@@ -200,34 +200,54 @@ function showStatus() {
 
 // Progress bar based on pickups and deliveries
 function showProgress() {
-    const done = route.progress.done;
     const total = route.progress.total;
 
-    // Count parcels collected but not yet delivered
-    const pickedUp = route.stops.filter(function (stop) {
-        return stop.picked_up && !isFinished(stop) && stop.order_status !== "rto_hold";
+    const activeStops = route.stops.filter(function (stop) {
+        return stop.order_status !== "rto_hold";
+    });
+
+    const collected = activeStops.filter(function (stop) {
+        return stop.picked_up || isFinished(stop);
     }).length;
 
-    // Each order has two stages: pickup and delivery
-    const collected = done + pickedUp;
+    const delivered = activeStops.filter(function (stop) {
+        return stop.delivered_at || stop.order_status === "completed";
+    }).length;
+
+    const done = route.progress.done;
+
     const progress = total === 0
         ? 0
         : Math.round(((collected + done) / (total * 2)) * 100);
 
-    document.getElementById("progressText").textContent =
-        collected + " of " + total + " collected · " +
-        done + " of " + total + " delivered";
+    const pickupText = el("span", "", collected + " of " + total + " collected");
+    const pickupIcon = el("i", "ti ti-package");
+    pickupText.prepend(pickupIcon);
+
+    const deliveryText = el("span", "", delivered + " of " + total + " delivered");
+    const deliveryIcon = el("i", "ti ti-truck");
+    deliveryText.prepend(deliveryIcon);
+
+    document.getElementById("progressText").replaceChildren(
+        pickupText,
+        deliveryText
+    );
 
     document.getElementById("progressFill").style.width = progress + "%";
+    document.getElementById("progressPercentage").textContent = progress + "%";
 
     const hints = [];
 
-    if (pickedUp > 0) {
-        hints.push(pickedUp + " in the vehicle");
-    }
-
     if (route.progress.on_hold > 0) {
         hints.push(route.progress.on_hold + " set aside (awaiting payment)");
+    }
+
+    const returned = activeStops.filter(function (stop) {
+        return stop.order_status === "returned";
+    }).length;
+
+    if (returned > 0) {
+        hints.push(returned + " returned to origin");
     }
 
     document.getElementById("progressHint").textContent = hints.join(" · ");
@@ -251,6 +271,26 @@ function renderVehicles() {
         vehicleSelect.value = String(route.vehicle.vehicle_id);
     }
     vehicleSelect.disabled = route.vehicle !== null;
+        // Display the assigned vehicle instead of a disabled selector
+    const assigned = route.vehicle !== null;
+    const assignedVehicle = document.getElementById("assignedVehicle");
+
+    vehicleSelect.hidden = assigned;
+    assignedVehicle.hidden = !assigned;
+
+    if (assigned) {
+        document.getElementById("vehicleHeading").textContent =
+            "Assigned vehicle";
+
+        assignedVehicle.textContent =
+            route.vehicle.type_name + " · " + route.vehicle.license_plate;
+    } else {
+        const label = el("label", "", "Select vehicle");
+        label.htmlFor = "vehicle";
+
+        document.getElementById("vehicleHeading").replaceChildren(label);
+        assignedVehicle.textContent = "";
+    }
 }
 
 // One quiet line: what is still on board / to collect, and how full the vehicle is
@@ -310,20 +350,21 @@ function redrawMap() {
 /* ---------------------------------------------------------
    4. NEXT STOP — the one thing to do now
    --------------------------------------------------------- */
-function showNextStop(points) {
-    const box = document.getElementById("nextStop");
-    box.replaceChildren();
-
-    // Not started: choose the vehicle and start
+    // Not started: review the route and start
     if (!isStarted()) {
+        const assigned = route.vehicle !== null;
+
         box.append(
-            el("div", "next-kind", "Ready to start"),
+            el("div", "next-kind",
+                assigned ? "Ready to start" : "Prepare your route"),
             el("p", "next-address",
-                "Choose a vehicle and press Start Route. Weigh each parcel when you pick it up (you can already do it here if you have collected it).")
+                assigned
+                    ? "Review your planned stops before starting."
+                    : "Select a vehicle and review your planned stops before starting.")
         );
         return;
     }
-
+    
     if (points.length === 0) {
         const onHold = route.stops.filter(function (stop) { return stop.order_status === "rto_hold"; });
         box.append(
@@ -363,7 +404,7 @@ function showNextStop(points) {
 // Pickup = weigh the parcel and confirm (WP4 re-weighing).
 // A weight far above the declared one puts the order on RTO hold.
 function createPickupForm(stop) {
-    const wrapper = el("div");
+    const wrapper = el("div", "pickup-controls");
 
     const group = el("div", "form-group");
     const label = el("label", "", "Actual weight (kg)");
@@ -447,9 +488,15 @@ function renderOrders() {
     list.replaceChildren();
 
     const canReorder = !isStarted() && route.stops.length > 1;
-    document.getElementById("ordersHint").textContent = canReorder
-        ? "Use Earlier / Later to change the delivery order before you start."
-        : "The number matches the pins on the map: green = pick up, red = deliver.";
+    document.getElementById("ordersTitle").textContent = isStarted()
+        ? "Orders on this route"
+        : "Planned stop sequence";
+
+    document.getElementById("ordersHint").textContent = !isStarted()
+        ? (canReorder
+            ? "Review or adjust your planned stops."
+            : "Review your planned stop.")
+        : "Follow the numbered stops on the map.";
 
     route.stops.forEach(function (stop, index) {
         const card = el("li", "order-card");
@@ -494,7 +541,8 @@ function renderOrders() {
         // Before starting, the courier may already weigh a parcel they
         // collected (WP4 allows weighing while the order is Initiated)
         if (!isStarted() && !stop.picked_up && stop.order_status === "initiated") {
-            const weighButton = el("button", "btn btn-outline btn-small", "Weigh at pickup");
+            const weighButton = el("button", "btn btn-outline btn-small early-pickup", "Confirm early pickup");
+            weighButton.title = "Use only if you have already collected this parcel.";
             weighButton.type = "button";
             weighButton.setAttribute("aria-label", "Weigh order #" + stop.order_id + " at pickup");
             weighButton.addEventListener("click", function () {
@@ -506,10 +554,12 @@ function renderOrders() {
         // Before starting, the order of the stops can be changed
         if (canReorder) {
             const move = el("div", "order-move");
-            [["Earlier", -1], ["Later", 1]].forEach(function (entry) {
+            [["↑ Move up", -1], ["↓ Move down", 1]].forEach(function (entry) {
                 const button = el("button", "btn btn-outline btn-small", entry[0]);
                 button.type = "button";
-                button.setAttribute("aria-label", "Move order #" + stop.order_id + " " + entry[0].toLowerCase());
+                button.setAttribute("aria-label",
+                    "Move order #" + stop.order_id +
+                    (entry[1] === -1 ? " up" : " down"));
                 button.disabled = (entry[1] === -1 && index === 0) ||
                     (entry[1] === 1 && index === route.stops.length - 1);
                 button.addEventListener("click", function () {
