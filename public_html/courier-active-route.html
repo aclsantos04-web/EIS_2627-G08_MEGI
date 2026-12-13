@@ -668,6 +668,121 @@
             padding: 4px 0;
             font-size: 13px;
         }
+
+        /* ---------- Orders set aside after re-weighing ---------- */
+
+        .held-filters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin: 16px 0;
+        }
+
+        .held-filter {
+            padding: 8px 14px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--card);
+            color: var(--muted);
+            font: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background .2s, color .2s;
+        }
+
+        .held-filter:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+        }
+
+        .held-filter.active {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: #fff;
+        }
+
+        #heldOrders {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            align-items: stretch;
+        }
+
+        #heldOrders .order-card-head {
+            align-items: flex-start;
+            flex-wrap: wrap;
+        }
+
+        #heldOrders .order-card-head strong {
+            flex: 1 0 auto;
+        }
+
+        #heldOrders .order-card-head .badge {
+            margin-left: auto;
+        }
+
+        #heldOrders .order-card[hidden],
+        #heldSection [hidden],
+        .rto-box [hidden] {
+            display: none !important;
+        }
+
+        .rto-box {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .rto-details-row {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            align-items: start;
+        }
+
+        .rto-detail {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .rto-detail-label {
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        .rto-detail-value {
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .rto-weight-actual {
+            color: #C0392B;
+        }
+
+        .rto-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        #heldOrders .rto-box {
+            flex: 1;
+        }
+
+        #heldOrders .rto-actions {
+            margin-top: auto;
+        }
+
+        #heldFilterEmpty {
+            margin-top: 16px;
+        }
+
+        @media (max-width: 1000px) {
+            #heldOrders {
+                grid-template-columns: 1fr;
+            }
+        }        
         
     </style>
     <!-- Who is logged in: accounts.js (users) + session.js (the logged-in user).
@@ -816,8 +931,28 @@
             <!-- Orders set aside on RTO hold from routes that already ended (WP4) -->
             <section class="orders-section" id="heldSection" hidden>
                 <h2>Set aside after re-weighing</h2>
-                <p>These parcels were heavier than declared. They stay with you until the client pays the extra fee; then you can resume them. Unpaid by the deadline, they expire.</p>
+                <p>Orders on hold due to weight discrepancies. Resume delivery once the additional fee is paid.</p>
+
+                <!-- Filter held orders by payment status -->
+                <div class="held-filters" role="group" aria-label="Filter orders on hold">
+                    <button type="button" class="held-filter active" data-filter="all" aria-pressed="true">
+                        All (<span id="heldAllCount">0</span>)
+                    </button>
+
+                    <button type="button" class="held-filter" data-filter="waiting" aria-pressed="false">
+                        Awaiting payment (<span id="heldWaitingCount">0</span>)
+                    </button>
+
+                    <button type="button" class="held-filter" data-filter="ready" aria-pressed="false">
+                        Ready to resume (<span id="heldReadyCount">0</span>)
+                    </button>
+                </div>
+
                 <ol class="route-orders" id="heldOrders"></ol>
+
+                <p id="heldFilterEmpty" class="text-muted" hidden>
+                    No orders match this filter.
+                </p>
             </section>
         </main>
     </div>
