@@ -47,9 +47,20 @@ INSTALLING (XAMPP, macOS or Windows)
 
 6. Open http://localhost/cms/public_html/
 
-cms.sql is the official database script. php/dal/DatabaseMigration.php only
-adds the WP4 columns to databases created with an older cms.sql; on a fresh
-install it finds nothing to change.
+   If Apache is configured with an alias pointing directly to public_html,
+   open http://localhost/cms/ instead.
+
+   Payment return URLs are generated automatically for local Apache
+   installations.
+
+cms.sql is the official database script.
+
+php/dal/DatabaseMigration.php automatically upgrades existing databases
+with the required schema changes for Sprint 2, including RTO fields,
+payment checkout URLs, route constraints and dispatch indexes.
+
+Existing installations are upgraded without requiring users to import
+cms.sql and seed.sql again.
 
 
 DEMO ACCOUNTS (password: demo123)
@@ -81,11 +92,12 @@ WP3 Dispatch: every paid order is offered to the nearest free courier (from
     has 5 minutes to accept or decline; otherwise the next nearest courier
     gets it. The queue runs on each request to the server (no cron needed).
 
-WP4 Re-weighing: the courier enters the real weight at pickup. If it is above
-    the declared weight, the price is recalculated and the order is set aside
-    on Return to Origin hold until the client pays the difference plus the
-    distance adjustment, before a deadline set by the Admin. Unpaid orders
-    expire with no refund.
+WP4 Re-weighing: the courier records the actual parcel weight in Initiated
+    or In Progress. If it exceeds the declared weight, the price is
+    recalculated and the order is placed on RTO hold. The client can review
+    and pay the additional fee directly from the order details page.
+    The payment deadline is configurable by the Admin (7 days by default).
+    Unpaid orders expire without a refund; paid orders can resume delivery.
 
 
 A FLOW TO TRY
