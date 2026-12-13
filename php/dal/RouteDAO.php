@@ -152,6 +152,7 @@ class RouteDAO
                     WHERE pay.order_id = o.order_id
                       AND pay.purpose = 'rto_adjustment'
                       AND pay.status = 'succeeded'
+                      AND pay.amount = o.rto_extra_fee
                 )) AS rto_fee_paid,
                 o.declared_volume_m3 AS volume_m3,
                 o.notes,
@@ -450,6 +451,7 @@ class RouteDAO
                     WHERE pay.order_id = o.order_id
                       AND pay.purpose = 'rto_adjustment'
                       AND pay.status = 'succeeded'
+                      AND pay.amount = o.rto_extra_fee
                 )) AS rto_fee_paid,
                 dt.name AS delivery_type,
                 c.name AS client_name
