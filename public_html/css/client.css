@@ -1434,3 +1434,25 @@ select.invalid {
 .initial-payment-panel .btn {
     width: 100%;
 }
+
+/* ---------- Simplified RTO payment panel ---------- */
+
+#rtoPanel:not(.rto-resolved):not(.rto-closed) {
+    background-color: #FFFAEB;
+    border-color: #D9BC72;
+    padding: 18px 22px;
+}
+
+.rto-panel-heading {
+    margin-bottom: 6px;
+}
+
+.rto-panel-heading h3 {
+    font-size: 19px;
+}
+
+.rto-panel-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}

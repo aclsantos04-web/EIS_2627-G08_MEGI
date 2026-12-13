@@ -397,7 +397,7 @@ function renderStatusSteps(status) {
         ];
 
         line.style.width = '60%';
-        line.style.backgroundColor = 'var(--warning)';
+        line.style.background = 'linear-gradient(to right, var(--success) 66.67%, var(--warning) 66.67%)';
 
     } else if (status === 'RTO Expired') {
         steps = [
@@ -508,10 +508,7 @@ async function renderRtoPanel(order, orderId, status) {
     const reason = createElement(
         'p',
         'rto-reason',
-        difference > 0 && order.rto_extra_fee != null
-            ? 'This weight discrepancy results in an additional fee of ' +
-                money(order.rto_extra_fee) + '.'
-            : order.rto_reason || 'Additional delivery adjustment.'
+        'The actual shipment weight exceeds the declared weight.'
     );
 
     const weightGrid = createElement('div', 'rto-weight-grid');
@@ -534,14 +531,12 @@ async function renderRtoPanel(order, orderId, status) {
     });
 
     weightSection.append(
-        createElement('h4', '', 'Weight Discrepancy'),
-        weightGrid,
-        reason
+        reason,
+        weightGrid
     );
 
     // Additional payment breakdown
     const breakdown = createElement('div', 'rto-breakdown');
-    breakdown.append(createElement('h4', '', 'Payment Breakdown'));
 
     function addBreakdownRow(label, value, total = false) {
         const row = createElement(
@@ -568,7 +563,6 @@ async function renderRtoPanel(order, orderId, status) {
     }
 
     if (order.rto_extra_fee != null) {
-        addBreakdownRow('Additional fee', money(order.rto_extra_fee), true);
 
         if (order.total_delivery_cost != null) {
             addBreakdownRow('Total delivery cost', money(order.total_delivery_cost));
@@ -723,8 +717,9 @@ async function renderRtoPanel(order, orderId, status) {
             title.textContent = 'Additional Payment Required';
             badge.className = 'badge badge-warning';
             badge.textContent = 'Payment Pending';
+            badge.hidden = true;
 
-            paymentMessage.textContent = 'An additional payment is awaiting confirmation.';
+            paymentMessage.textContent = '';
 
             paymentButton.textContent = deadlineExpired
                 ? 'Check Payment Status'
@@ -743,8 +738,9 @@ async function renderRtoPanel(order, orderId, status) {
             title.textContent = 'Additional Payment Required';
             badge.className = 'badge badge-warning';
             badge.textContent = 'Awaiting Payment';
+            badge.hidden = true;
 
-            paymentMessage.textContent = 'Pay the additional fee before the deadline to continue the delivery.';
+            paymentMessage.textContent = '';
 
             paymentButton.textContent = 'Pay ' + money(order.rto_extra_fee);
             paymentButton.hidden = false;

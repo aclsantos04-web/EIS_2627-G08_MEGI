@@ -267,7 +267,14 @@ function renderOrders() {
         link.className = "order-details-link";
         link.textContent = "View Details";
 
-        actions.append(link);
+        // Avoid duplicate links for RTO payments
+        if (!outstanding ||
+            outstanding.payment.purpose !== "rto_adjustment" ||
+            Number(outstanding.payment.deadline_expired) === 1) {
+
+            actions.append(link);
+        }
+
         actionCell.append(actions);
 
         row.append(idCell, dateCell, originCell, destinationCell, productsCell, statusCell, actionCell);
