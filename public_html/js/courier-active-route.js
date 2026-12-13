@@ -193,6 +193,9 @@ function showStatus() {
     pill.textContent = isStarted() ? "In progress" : "Not started";
 
     startButton.hidden = isStarted();
+    document.getElementById("routeLayout").classList.toggle(
+        "route-started", isStarted()
+    );
     startButton.disabled = busy;
     cancelButton.disabled = busy;
     cancelButton.textContent = route.stops.length === 1 ? "Cancel Order" : "Cancel Route";

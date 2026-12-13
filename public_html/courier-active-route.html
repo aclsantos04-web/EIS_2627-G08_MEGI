@@ -676,6 +676,41 @@
                 flex-basis: 100%;
             }
         }        
+
+        /* ---------- Hide preparation details during the route ---------- */
+
+        .route-started .route-overview,
+        .route-started #poolSavings {
+            display: none !important;
+        }
+
+        .route-started .route-control {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 8px;
+        }
+
+        .route-started #nextStop {
+            width: 100%;
+            min-width: 0;
+        }
+
+        .route-started .stop-navigation,
+        .route-started .stop-arrival {
+            width: 100%;
+            justify-content: space-between;
+        }
+
+        .route-started .route-actions {
+            justify-content: flex-end;
+        }
+
+        .route-started #cancelOrder {
+            background: transparent;
+            border: none;
+            padding: 4px 0;
+            font-size: 13px;
+        }
         
     </style>
     <!-- Who is logged in: accounts.js (users) + session.js (the logged-in user).
