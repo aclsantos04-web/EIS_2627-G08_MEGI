@@ -217,8 +217,8 @@ class OrderService
         // Aplica o multiplicador do tipo de entrega selecionado
         $price = round($pricing['price'] * $multiplier, 2);
 
-        if (!is_finite($price) || $price < 0 || $price > 99999999.99) {
-            throw new InvalidArgumentException('The calculated price is outside the supported range.', 422);
+        if (!is_finite($price) || $price <= 0 || $price > 99999999.99) {
+            throw new InvalidArgumentException('The calculated price must be greater than zero and within the supported range.', 422);
         }
 
 

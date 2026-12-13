@@ -96,6 +96,14 @@ class TariffService
         $baseFee = round($baseFee, 2);
         $rateKm = round($rateKm, 2);
         $rateKg = round($rateKg, 2);
+        
+        // Prevent tariffs that would make all orders free
+        if ($baseFee === 0.0 && $rateKm === 0.0 && $rateKg === 0.0) {
+            throw new InvalidArgumentException(
+                'At least one tariff component must be greater than zero.',
+                422
+            );
+        }
 
         $this->db->beginTransaction();
 
