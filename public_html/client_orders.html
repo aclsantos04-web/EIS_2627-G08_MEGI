@@ -89,9 +89,15 @@
                         </div>
                     </div>
 
-                    <div class="info-group" id="notesGroup" hidden>
-                        <span class="info-label">Delivery notes</span>
-                        <p class="info-value" id="notesValue"></p>
+                    <!-- Initial order payment (WP1) -->
+                    <div class="initial-payment-panel" id="initialPaymentPanel" hidden>
+                        <strong>Payment required</strong>
+                        <p id="initialPaymentMessage">
+                            Complete the payment to proceed with your delivery.
+                        </p>
+                        <button type="button" class="btn btn-primary" id="initialPaymentButton">
+                            Pay Now
+                        </button>
                     </div>
                 </section>
 

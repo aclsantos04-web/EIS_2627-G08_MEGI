@@ -1411,3 +1411,26 @@ select.invalid {
     margin: 0;
     color: var(--danger);
 }
+
+/* Initial order payment (WP1) */
+.initial-payment-panel {
+    margin-top: 16px;
+    padding: 14px;
+    background: var(--warning-bg);
+    border-radius: 8px;
+}
+
+.initial-payment-panel > strong {
+    color: var(--warning);
+    font-size: 14px;
+}
+
+.initial-payment-panel p {
+    margin: 6px 0 12px;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.initial-payment-panel .btn {
+    width: 100%;
+}

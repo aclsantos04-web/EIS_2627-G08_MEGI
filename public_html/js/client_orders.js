@@ -218,6 +218,37 @@ document.addEventListener('DOMContentLoaded', async () => {
         status = await renderRtoPanel(order, orderId, status);
     }
 
+    // Initial order payment (WP1)
+    if (status === 'Pending Payment') {
+        const paymentPanel = document.getElementById('initialPaymentPanel');
+        const paymentButton = document.getElementById('initialPaymentButton');
+        const paymentMessage = document.getElementById('initialPaymentMessage');
+
+        document.getElementById('priceLabel').textContent = 'Amount due';
+
+        paymentPanel.hidden = false;
+        paymentButton.textContent = 'Pay €' + Number(order.price).toFixed(2);
+
+        paymentButton.addEventListener('click', async () => {
+            paymentButton.disabled = true;
+
+            try {
+                const payment = await CMSPayments.startPayment(
+                    Number(orderId),
+                    'order'
+                );
+
+                if (payment.status === 'succeeded') {
+                    window.location.reload();
+                }
+
+            } catch (error) {
+                paymentMessage.textContent = error.message;
+                paymentButton.disabled = false;
+            }
+        });
+    }
+
     // Draws the tracker using the latest order status
     renderStatusSteps(status);
 
