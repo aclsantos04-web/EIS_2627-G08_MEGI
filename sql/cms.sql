@@ -17,7 +17,7 @@ USE cms;
 SET NAMES utf8mb4;
 
 SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS schema_migration, proof_of_delivery, dispatch_proposal, route_stop, route,
+DROP TABLE IF EXISTS schema_migration, contact_message, proof_of_delivery, dispatch_proposal, route_stop, route,
                      payment, order_line, orders, product, category,
                      rto_settings, tariff, delivery_type, alert, vehicle_document, vehicle_decision, vehicle,
                      vehicle_type, account_decision, `user`;
@@ -129,6 +129,19 @@ CREATE TABLE alert (
   created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_alert_user     FOREIGN KEY (user_id)     REFERENCES `user`(user_id),
   CONSTRAINT fk_alert_document FOREIGN KEY (document_id) REFERENCES vehicle_document(document_id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- Messages sent from the public Contact page; the Admin reads them
+-- on the dashboard. Anyone can write, so nothing links to a user.
+CREATE TABLE contact_message (
+  message_id  INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name        VARCHAR(100) NOT NULL,
+  email       VARCHAR(150) NOT NULL,
+  subject     VARCHAR(50) NOT NULL,
+  message     VARCHAR(2000) NOT NULL,
+  is_read     BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_contact_created (created_at)
 ) ENGINE=InnoDB;
 
 -- =====================================================================

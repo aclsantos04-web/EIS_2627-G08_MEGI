@@ -32,6 +32,30 @@ function isValidNIF(nif) {
     return checkDigit === Number(nif[8]);
 }
 
+/* Details sent by the courier application page (apply-courier.html):
+   register.html?role=courier&name=...&email=...&phone=... */
+
+(function prefillFromApplication() {
+    const params = new URLSearchParams(window.location.search);
+    const fields = {
+        "reg-name": params.get("name"),
+        "reg-email": params.get("email"),
+        "reg-phone": params.get("phone")
+    };
+
+    Object.keys(fields).forEach(function (id) {
+        const input = document.getElementById(id);
+        if (input && fields[id]) {
+            input.value = fields[id];
+        }
+    });
+
+    const role = document.getElementById("reg-role");
+    if (role && ["client", "courier", "staff"].includes(params.get("role"))) {
+        role.value = params.get("role");
+    }
+})();
+
 /* Register form */
 
 document.getElementById("register-form")

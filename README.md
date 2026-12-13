@@ -100,6 +100,22 @@ WP4 Re-weighing: the courier records the actual parcel weight in Initiated
     Unpaid orders expire without a refund; paid orders can resume delivery.
 
 
+OTHER FEATURES
+--------------
+
+- Contact page: messages are saved in the database (contact_message) and the
+  Admin reads them on the dashboard ("Contact messages", mark as read).
+- Apply as Courier: the application opens the registration form already
+  filled in, with the Courier role; Staff then approve the account.
+- Cancelling an unpaid order with a checkout already open: the server asks
+  MockGateway first. Paid -> the order goes ahead and is not cancelled.
+  Still open -> the order is cancelled, but if the client completes that
+  checkout later, the payment is recognised and the order goes ahead as paid.
+- Notifications (bell) are built by the server for each user, including
+  "payment confirmed" for clients and "client paid, resume the delivery" for
+  couriers; if they can't be loaded, the bell says so.
+
+
 A FLOW TO TRY
 -------------
 

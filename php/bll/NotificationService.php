@@ -82,9 +82,17 @@ class NotificationService
                     break;
                 case 'rto_hold':
                     $list[] = (int) $order['rto_fee_paid'] === 1 || (float) $order['rto_extra_fee'] == 0
-                        ? $this->item('ti-alert-triangle', 'Order #' . $id . ' is on hold after re-weighing.', $link)
+                        ? $this->item('ti-circle-check', 'Extra fee for order #' . $id . ' paid: the courier will resume the delivery.', $link)
                         : $this->item('ti-alert-triangle', 'Order #' . $id . ' is on hold: pay the extra fee of €'
                             . number_format((float) $order['rto_extra_fee'], 2) . ' to continue.', $link);
+                    break;
+                case 'paid':
+                    // The initial payment went through (WP1). An order that
+                    // was already on a route is back in the queue after a
+                    // cancelled route: it is waiting for a courier again
+                    $list[] = (int) $order['on_route'] === 1
+                        ? $this->item('ti-clock', 'Order #' . $id . ' is waiting for a new courier.', $link)
+                        : $this->item('ti-credit-card', 'Payment for order #' . $id . ' confirmed: we are finding a courier.', $link);
                     break;
                 case 'initiated':
                     $list[] = $this->item('ti-user-check', 'A courier accepted order #' . $id . '.', $link);
@@ -126,12 +134,19 @@ class NotificationService
         }
 
         // Orders on hold on the active route (WP4)
-        foreach ($this->notificationDAO->getCourierHeldOrders($courierId) as $orderId) {
-            $list[] = $this->item(
-                'ti-alert-triangle',
-                'Order #' . $orderId . ' is set aside (weight check) until the client pays.',
-                'courier-active-route.html'
-            );
+        foreach ($this->notificationDAO->getCourierHeldOrders($courierId) as $held) {
+            $orderId = (int) $held['order_id'];
+            $list[] = (int) $held['rto_fee_paid'] === 1
+                ? $this->item(
+                    'ti-circle-check',
+                    'The client paid the extra fee for order #' . $orderId . ': you can resume the delivery.',
+                    'courier-active-route.html'
+                )
+                : $this->item(
+                    'ti-alert-triangle',
+                    'Order #' . $orderId . ' is set aside (weight check) until the client pays.',
+                    'courier-active-route.html'
+                );
         }
 
         // Vehicles and documents

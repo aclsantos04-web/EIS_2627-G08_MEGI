@@ -114,7 +114,9 @@ async function loadHeldOrders() {
         const head = el("div", "order-card-head");
         head.append(
             el("strong", "", "Order #" + order.order_id + " · " + order.delivery_type),
-            el("span", "badge badge-danger", "Set aside · awaiting payment")
+            order.rto_fee_paid
+                ? el("span", "badge badge-success", "Client paid · ready to resume")
+                : el("span", "badge badge-danger", "Set aside · awaiting payment")
         );
 
         const places = el("div", "order-places");
@@ -241,8 +243,16 @@ function showProgress() {
 
     const hints = [];
 
-    if (route.progress.on_hold > 0) {
-        hints.push(route.progress.on_hold + " set aside (awaiting payment)");
+    // Orders on RTO hold: still waiting for the client, or already paid
+    // and waiting for the courier to resume them (WP4)
+    const held = route.stops.filter(function (stop) { return stop.order_status === "rto_hold"; });
+    const heldPaid = held.filter(function (stop) { return stop.rto_fee_paid; }).length;
+
+    if (held.length - heldPaid > 0) {
+        hints.push((held.length - heldPaid) + " set aside (awaiting payment)");
+    }
+    if (heldPaid > 0) {
+        hints.push(heldPaid + " paid by the client, ready to resume");
     }
 
     const returned = activeStops.filter(function (stop) {
@@ -382,7 +392,9 @@ function showNextStop(points) {
             el("div", "next-kind", "All done"),
             el("p", "next-address", onHold.length > 0
                 ? "Every other order is finished. Order " + onHold.map(numberOf).join(", ") +
-                  " is set aside until the client pays."
+                  (onHold.every(function (stop) { return stop.rto_fee_paid; })
+                      ? " was paid by the client: resume it below."
+                      : " is set aside until the client pays.")
                 : "Every order on this route is finished.")
         );
         return;
@@ -521,7 +533,9 @@ function stageOf(stop) {
         return { text: "Returned to origin", badge: "badge-warning" };
     }
     if (stop.order_status === "rto_hold") {
-        return { text: "Set aside · awaiting payment", badge: "badge-danger" };
+        return stop.rto_fee_paid
+            ? { text: "Client paid · ready to resume", badge: "badge-success" }
+            : { text: "Set aside · awaiting payment", badge: "badge-danger" };
     }
     if (stop.picked_up) {
         return { text: "Picked up", badge: "badge-info" };

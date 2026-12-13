@@ -32,6 +32,11 @@ class NotificationDAO
                 COALESCE(o.completed_at, o.rto_expired_at) AS completed_at,
                 EXISTS (
                     SELECT 1
+                    FROM route_stop s
+                    WHERE s.order_id = o.order_id
+                ) AS on_route,
+                EXISTS (
+                    SELECT 1
                     FROM payment p
                     WHERE p.order_id = o.order_id
                       AND p.purpose = 'rto_adjustment'
@@ -41,6 +46,8 @@ class NotificationDAO
             WHERE o.client_id = ?
               AND (
                     o.status IN ('pending_payment', 'initiated', 'in_progress', 'rto_hold')
+                 OR (o.status = 'paid'
+                     AND o.paid_at >= NOW() - INTERVAL ? DAY)
                  OR (o.status IN ('completed', 'returned')
                      AND o.completed_at >= NOW() - INTERVAL ? DAY)
                  OR (o.status = 'rto_expired'
@@ -50,7 +57,7 @@ class NotificationDAO
         ";
 
         $stmt = $this->db->prepare($sql);
-        $stmt->execute([$clientId, $recentDays, $recentDays]);
+        $stmt->execute([$clientId, $recentDays, $recentDays, $recentDays]);
 
         return $stmt->fetchAll();
     }
@@ -61,7 +68,17 @@ class NotificationDAO
     public function getCourierHeldOrders(int $courierId): array
     {
         $sql = "
-            SELECT o.order_id
+            SELECT
+                o.order_id,
+                -- The client already paid the RTO extra fee (or there is none):
+                -- the courier can resume the order (WP4)
+                (o.rto_extra_fee = 0 OR EXISTS (
+                    SELECT 1
+                    FROM payment pay
+                    WHERE pay.order_id = o.order_id
+                      AND pay.purpose = 'rto_adjustment'
+                      AND pay.status = 'succeeded'
+                )) AS rto_fee_paid
             FROM route r
             INNER JOIN route_stop s
                 ON s.route_id = r.route_id
@@ -76,6 +93,6 @@ class NotificationDAO
         $stmt = $this->db->prepare($sql);
         $stmt->execute([$courierId]);
 
-        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        return $stmt->fetchAll();
     }
 }

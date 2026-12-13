@@ -4,16 +4,12 @@
    ONE line, placed at the end of <body>:
 
      <script src="js/topbar.js"
-             data-name="Diogo Silva"
              data-role="Courier"
-             data-username="diogo.silva"
              data-profile="courier_profile.html"></script>
 
-   data-name      name shown in the menu (initials are made from it)
-   data-role      Client | Courier | Staff | Admin
-   data-username  optional: if this user saved a new name on the
-                  profile page, that name is shown instead
+   data-role      Client | Courier | Staff | Admin (the page's role)
    data-profile   the role's profile page
+   The name and photo come from the logged-in user (api/session.php).
 
    The bar is added at the top of <main class="app-content">.
    Its styles are in style.css, section 13. The bar's class is
@@ -55,6 +51,8 @@ const topbarName = pageUser.name;
    Staff   -> what the three Staff pages list
    Admin   -> staff registrations to approve
    --------------------------------------------------------- */
+// Returns the list, or null when it could not be loaded (server down,
+// session expired...), so the bell can say so instead of "all caught up"
 async function getNotifications() {
     try {
         const response = await fetch("api/notifications.php", {
@@ -62,10 +60,9 @@ async function getNotifications() {
             cache: "no-store"
         });
         const result = await response.json();
-        return response.ok && result.ok ? result.data : [];
+        return response.ok && result.ok ? result.data : null;
     } catch (error) {
-        console.error(error);
-        return [];
+        return null;
     }
 }
 
@@ -140,6 +137,20 @@ function fillNotifications(menu, notifications) {
     if (oldBadge) {
         oldBadge.remove();
     }
+
+    // Could not load: say so (no badge) and keep trying every minute
+    if (notifications === null) {
+        menu.button.setAttribute("aria-label", "Notifications (unavailable)");
+        menu.panel.replaceChildren(createElement("p", "topbar-panel-title", "Notifications"));
+        const failed = createElement("div", "topbar-empty");
+        failed.append(
+            createIcon("ti-wifi-off"),
+            createElement("span", "", "Notifications could not be loaded. Check your connection or log in again.")
+        );
+        menu.panel.append(failed);
+        return;
+    }
+
     menu.button.setAttribute("aria-label", "Notifications (" + notifications.length + ")");
     if (notifications.length > 0) {
         menu.button.append(createElement("span", "topbar-badge", String(notifications.length)));

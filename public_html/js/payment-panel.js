@@ -547,31 +547,9 @@ historyRows.append(row);
 
                 try {
 
-                    if (payment.pending_payment_id) {
-
-                        const result = await CMSPayments.verifyPayment(
-                            Number(payment.pending_payment_id)
-                        );
-
-                        if (result.status === "succeeded") {
-
-                            handlePaymentResult(result);
-
-                            await loadPayments();
-
-                            return;
-                        }
-
-                        if (result.status === "pending") {
-
-                            showMessage(
-                                "Please complete or cancel the active payment in the payment gateway first."
-                            );
-
-                            return;
-                        }
-                    }
-
+                    // The server checks any checkout already opened with
+                    // MockGateway: if it was paid, the order is not
+                    // cancelled (and the message says so)
                     await CMSPayments.cancelOrder(
                         Number(payment.order_id)
                     );
@@ -589,6 +567,9 @@ historyRows.append(row);
                 } catch (error) {
 
                     showMessage(error.message);
+
+                    // Paid in the meantime: show the order as paid
+                    await loadPayments();
 
                 } finally {
 

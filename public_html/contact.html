@@ -244,6 +244,11 @@
             line-height: 1.6;
         }
 
+        .contact-success.contact-failed {
+            background: #fdecea;
+            color: #a12622;
+        }
+
         .contact-success[hidden] {
             display: none;
         }
@@ -718,7 +723,22 @@
 
     });
 
-    form.addEventListener("submit", function (event) {
+    // Shows the result under the button (green = sent, red = error)
+    function showResult(ok, textContent) {
+        success.replaceChildren();
+
+        const icon = document.createElement("span");
+        icon.textContent = ok ? "✓" : "!";
+
+        const text = document.createElement("span");
+        text.textContent = textContent;
+
+        success.append(icon, text);
+        success.classList.toggle("contact-failed", !ok);
+        success.hidden = false;
+    }
+
+    form.addEventListener("submit", async function (event) {
 
         event.preventDefault();
 
@@ -748,21 +768,38 @@
             return;
         }
 
-        success.replaceChildren();
+        // Send the message to the server (api/contact.php): it is saved
+        // and the Admin reads it on the dashboard
+        const button = form.querySelector(".contact-submit");
+        button.disabled = true;
 
-        const icon = document.createElement("span");
-        icon.textContent = "✓";
+        try {
+            const response = await fetch("api/contact.php", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    name: name.value.trim(),
+                    email: email.value.trim(),
+                    subject: subject.value,
+                    message: message.value.trim()
+                })
+            });
+            const result = await response.json();
 
-        const text = document.createElement("span");
-        text.textContent =
-            "Your form has been validated successfully! ";
+            if (!response.ok || !result.ok) {
+                throw new Error(result.error || "The message could not be sent.");
+            }
 
-        success.append(icon, text);
-        success.hidden = false;
+            showResult(true, "Thank you! Your message was sent. We'll reply by email.");
+            form.reset();
+            fields.forEach(clearError);
 
-        form.reset();
+        } catch (error) {
+            showResult(false, error.message || "The message could not be sent. Please try again.");
 
-        fields.forEach(clearError);
+        } finally {
+            button.disabled = false;
+        }
 
     });
 

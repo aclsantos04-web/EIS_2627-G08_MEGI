@@ -66,17 +66,17 @@
             <!-- Profile photo: shows the initials until a photo is added.
                  The camera button opens the hidden file picker (profile.js). -->
             <div class="profile-photo">
-                <div class="profile-avatar" id="profileInitials" aria-hidden="true">RA</div>
+                <div class="profile-avatar" id="profileInitials" aria-hidden="true"></div>
                 <button type="button" class="photo-button" id="changePhotoButton" aria-label="Change profile photo" title="Change profile photo">
                     <i class="ti ti-camera" aria-hidden="true"></i>
                 </button>
                 <input type="file" id="photoInput" accept="image/jpeg, image/png, image/webp" hidden>
             </div>
             <div>
-                <h2 id="profileName">Rita Almeida</h2>
+                <h2 id="profileName"></h2>
                 <span class="badge badge-info">Staff</span>
                 <span class="badge badge-success">Approved by Admin</span>
-                <p class="text-muted">Member since 01/09/2026. Your account was validated by the Admin, so you can approve couriers and vehicles.</p>
+                <p class="text-muted">Member since —. Your account was validated by the Admin, so you can approve couriers and vehicles.</p>
                 <div class="photo-actions">
                     <button type="button" class="link-button" id="choosePhotoLink">Change photo</button>
                     <button type="button" class="link-button link-danger" id="removePhotoButton" hidden>Remove photo</button>
@@ -88,9 +88,9 @@
         <!-- Blue confirmation after saving (hidden until then) -->
         <p class="success-message" id="successMessage" role="status" hidden></p>
 
-        <!-- data-username tells profile.js whose profile this is.
+        <!-- profile.js fills the form with the logged-in user's data.
              novalidate: our JavaScript shows the error messages. -->
-        <form id="profileForm" data-username="rita.almeida" novalidate>
+        <form id="profileForm" novalidate>
 
             <!-- ---------- 1. Personal information ---------- -->
             <section class="form-card">
@@ -100,31 +100,31 @@
                     <div class="form-group">
                         <label for="username">Username</label>
                         <!-- readonly: shown but can't be changed -->
-                        <input id="username" type="text" value="rita.almeida" readonly>
+                        <input id="username" type="text" value="" readonly>
                         <span class="hint">The username can't be changed.</span>
                     </div>
 
                     <div class="form-group">
                         <label for="fullName">Full name *</label>
-                        <input id="fullName" type="text" value="Rita Almeida" autocomplete="name">
+                        <input id="fullName" type="text" value="" autocomplete="name">
                         <span class="error-message" id="fullName-error"></span>
                     </div>
 
                     <div class="form-group">
                         <label for="email">Email *</label>
-                        <input id="email" type="email" value="rita.almeida@cms.pt" autocomplete="email">
+                        <input id="email" type="email" value="" autocomplete="email">
                         <span class="error-message" id="email-error"></span>
                     </div>
 
                     <div class="form-group">
                         <label for="phone">Phone *</label>
-                        <input id="phone" type="tel" value="225081400" maxlength="9" autocomplete="tel">
+                        <input id="phone" type="tel" value="" maxlength="9" autocomplete="tel">
                         <span class="error-message" id="phone-error"></span>
                     </div>
 
                     <div class="form-group">
                         <label for="nif">NIF *</label>
-                        <input id="nif" type="text" value="213456788" maxlength="9" inputmode="numeric">
+                        <input id="nif" type="text" value="" maxlength="9" inputmode="numeric">
                         <span class="error-message" id="nif-error"></span>
                     </div>
                 </div>
@@ -169,9 +169,7 @@
 <!-- Shared data, so the top bar counts match the pages -->
 <script src="js/vehicles.js"></script>
 <script src="js/topbar.js"
-        data-name="Rita Almeida"
         data-role="Staff"
-        data-username="rita.almeida"
         data-profile="staff_profile.html"></script>
 </body>
 </html>

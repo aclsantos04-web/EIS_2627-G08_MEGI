@@ -179,13 +179,6 @@ loginForm.addEventListener("submit", async function (event) {
             return;
         }
 
-        /* Remove the old Sprint 1 simulated session */
-
-        try {
-            localStorage.removeItem("cmsSession");
-        } catch (error) {
-            // Local storage may be unavailable.
-        }
 
         /* Redirect to the authenticated user's area */
 

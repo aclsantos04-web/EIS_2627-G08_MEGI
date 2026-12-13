@@ -46,7 +46,7 @@
 
             memberText.textContent =
                 memberText.textContent.replace(
-                    /Member since [0-9/]+/,
+                    /Member since [^.]+/,
                     "Member since " + date
                 );
         }

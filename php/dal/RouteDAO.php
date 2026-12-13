@@ -144,6 +144,15 @@ class RouteDAO
                 o.rto_extra_fee,
                 o.rto_reason,
                 o.rto_payment_deadline,
+                -- The client already paid the RTO extra fee (or there is none):
+                -- the courier can resume the order (WP4)
+                (o.rto_extra_fee = 0 OR EXISTS (
+                    SELECT 1
+                    FROM payment pay
+                    WHERE pay.order_id = o.order_id
+                      AND pay.purpose = 'rto_adjustment'
+                      AND pay.status = 'succeeded'
+                )) AS rto_fee_paid,
                 o.declared_volume_m3 AS volume_m3,
                 o.notes,
                 dt.name AS delivery_type,
@@ -433,6 +442,15 @@ class RouteDAO
                 o.rto_extra_fee,
                 o.rto_reason,
                 o.rto_payment_deadline,
+                -- The client already paid the RTO extra fee (or there is none):
+                -- the courier can resume the order (WP4)
+                (o.rto_extra_fee = 0 OR EXISTS (
+                    SELECT 1
+                    FROM payment pay
+                    WHERE pay.order_id = o.order_id
+                      AND pay.purpose = 'rto_adjustment'
+                      AND pay.status = 'succeeded'
+                )) AS rto_fee_paid,
                 dt.name AS delivery_type,
                 c.name AS client_name
             FROM orders o

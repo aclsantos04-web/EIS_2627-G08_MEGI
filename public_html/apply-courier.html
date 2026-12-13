@@ -469,7 +469,7 @@
                     type="submit"
                     class="btn btn-primary application-submit"
                 >
-                    Submit Application
+                    Continue to Registration
                 </button>
 
 
@@ -478,10 +478,9 @@
                     class="application-feedback"
                     hidden
                 >
-                    <strong>Application submitted successfully!</strong>
-                    Your application has been sent to the Human Resources team for review.
-                    If your application is successful, you will be contacted with the next steps
-                    to create your CMS Courier account.
+                    <strong>Application checked.</strong>
+                    Taking you to the registration form to create your Courier account.
+                    Staff review every new courier before they can take orders.
                 </div>
 
             </form>
@@ -632,12 +631,18 @@
                 return;
             }
 
-            // Sprint 1 simulates the submission of this application to an external HR process.
-            // The CV is validated locally but is not uploaded or stored by the CMS,
-            // since recruitment takes place before the candidate becomes a CMS user.
-            courierApplication.reset();
+            // The application becomes a real Courier registration: the
+            // registration form opens with these details filled in, and
+            // the new account waits for Staff approval (Courier Approvals).
+            // The CV is only checked here; the CMS doesn't store CVs.
             applicationFeedback.hidden = false;
-            applicationFeedback.scrollIntoView({ behavior: "smooth", block: "center" });
+            const details = new URLSearchParams({
+                role: "courier",
+                name: document.getElementById("courierName").value.trim(),
+                email: document.getElementById("courierEmail").value.trim(),
+                phone: document.getElementById("courierPhone").value.trim()
+            });
+            window.location.href = "register.html?" + details.toString();
         });
     </script>
 

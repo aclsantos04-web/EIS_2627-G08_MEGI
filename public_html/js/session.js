@@ -11,15 +11,6 @@ const SESSION_ROLE_HOME = {
     admin: "admin_dashboard.html"
 };
 
-// Demo usernames are retained only for legacy sample data.
-// They are never used as a fallback for authentication.
-const DEMO_USERNAMES = {
-    client: "marta.ferreira",
-    courier: "diogo.silva",
-    staff: "rita.almeida",
-    admin: "admin"
-};
-
 const PAGE_ROLES = {
     "my-orders.html": "client",
     "my-products.html": "client",
@@ -116,30 +107,6 @@ function getPageUser(role) {
 }
 
 
-/* ---------- Legacy sample data compatibility ---------- */
-
-function isDemoUser(role) {
-
-    const user = getPageUser(role);
-
-    return user !== null &&
-        user.username === DEMO_USERNAMES[role];
-}
-
-function userStorageKey(baseKey, role) {
-
-    const user = getPageUser(role);
-
-    if (!user) {
-        throw new Error("No authenticated user for this role.");
-    }
-
-    return isDemoUser(role)
-        ? baseKey
-        : baseKey + "_" + user.username;
-}
-
-
 /* ---------- Logout ---------- */
 
 async function endSession() {
@@ -157,11 +124,6 @@ async function endSession() {
 
     sessionAccount = null;
 
-    try {
-        localStorage.removeItem("cmsSession");
-    } catch (error) {
-        // Old simulated session may not exist.
-    }
 
     window.location.replace("login.html");
 }

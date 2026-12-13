@@ -49,7 +49,7 @@
             <a href="my-orders.html" class="back-to-list"><i class="ti ti-arrow-left" aria-hidden="true"></i> Back to My Orders</a>
 
             <header class="page-header">
-                <h1 id="orderTitle">Order #1001</h1>
+                <h1 id="orderTitle">Order</h1>
             </header>
 
             <!-- Barra de Progresso Moderna -->
@@ -173,8 +173,8 @@
     <!-- Pop-up nativo <dialog> conforme a secção 12 do style.css -->
     <dialog id="podDialog">
         <h3>Electronic Proof of Delivery (e-POD)</h3>
-        <p><strong>Order:</strong> <span id="podOrder">#1001</span></p>
-        <p><strong>Courier:</strong> <span id="podCourier">Diogo Silva</span></p>
+        <p><strong>Order:</strong> <span id="podOrder">—</span></p>
+        <p><strong>Courier:</strong> <span id="podCourier">—</span></p>
         
         <div class="pod-preview-box">
             <div id="signaturePlaceholder" class="signature-placeholder">
@@ -190,14 +190,11 @@
     <!-- Scripts essenciais -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="js/map.js"></script>
-    <script src="js/orders.js"></script>
     <script src="js/payments.js"></script>
     <script src="js/client_orders.js"></script>
 <!-- Top bar (notifications + user menu), built by js/topbar.js -->
 <script src="js/topbar.js"
-        data-name="Marta Ferreira"
         data-role="Client"
-        data-username="marta.ferreira"
         data-profile="client_profile.html"></script>
 </body>
 </html>

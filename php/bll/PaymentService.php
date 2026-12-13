@@ -439,6 +439,21 @@ $remote = $gateway->createPayment(
                 );
             }
 
+            // A checkout the client left open, then completed after
+            // cancelling the order: the payment wins, so the order goes
+            // ahead as paid instead of keeping money for a cancelled order
+
+            if (
+                $payment['purpose'] === 'order' &&
+                $order['status'] === 'cancelled' &&
+                $order['paid_at'] === null &&
+                $this->paymentDAO->reopenCancelledOrderAsPaid(
+                    (int) $order['order_id']
+                )
+            ) {
+                $order['status'] = 'paid';
+            }
+
             // Initial payment releases the order
 
             if (
@@ -593,13 +608,45 @@ $remote = $gateway->createPayment(
                     );
                 }
 
-                if ($payment['status'] === 'pending') {
+                if ($payment['status'] !== 'pending') {
+                    continue;
+                }
+
+                // A checkout that never reached MockGateway can't be paid
+                if (empty($payment['gateway_reference'])) {
+                    $this->paymentDAO->markFailed((int) $payment['payment_id']);
+                    continue;
+                }
+
+                // A checkout was opened: ask MockGateway how it ended, so the
+                // order and its payment never disagree
+                try {
+                    $remote = (new MockGatewayService())->getPayment(
+                        $payment['gateway_reference']
+                    );
+                } catch (Throwable $gatewayError) {
+                    throw new DomainException(
+                        'The payment you started could not be checked with MockGateway right now. Please try again in a moment.',
+                        503
+                    );
+                }
+
+                $result = $this->applyGatewayStatus($payment, $order, $remote);
+
+                // Paid in the meantime: the order goes ahead instead
+                if ($result['status'] === 'succeeded') {
+                    $this->db->commit();
 
                     throw new DomainException(
-                        'A payment is still pending. Check its status before cancelling the order.',
+                        'This order has just been paid, so it can no longer be cancelled.',
                         409
                     );
                 }
+
+                // Still open (the client left the checkout page): the order is
+                // cancelled, but the payment stays "pending" so that, if the
+                // client still completes that checkout later, verifyPayment
+                // sees it and the order goes ahead as paid (applyGatewayStatus)
             }
 
             if (!$this->paymentDAO->cancelUnpaidOrder(

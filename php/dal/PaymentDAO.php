@@ -198,6 +198,24 @@ class PaymentDAO
         return $stmt->rowCount() === 1;
     }
 
+    // A cancelled order whose open checkout was completed afterwards:
+    // it goes ahead as paid (see PaymentService::applyGatewayStatus)
+
+    public function reopenCancelledOrderAsPaid(int $orderId): bool
+    {
+        $sql = "UPDATE orders
+                SET status = 'paid',
+                    paid_at = CURRENT_TIMESTAMP
+                WHERE order_id = ?
+                  AND status = 'cancelled'
+                  AND paid_at IS NULL";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$orderId]);
+
+        return $stmt->rowCount() === 1;
+    }
+
     // Check whether the RTO payment deadline has expired (WP4)
 
     public function hasRtoDeadlineExpired(int $orderId): bool

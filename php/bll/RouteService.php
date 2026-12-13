@@ -82,6 +82,7 @@ class RouteService
                 'rto_extra_fee' => $stop['rto_extra_fee'] === null ? null : (float) $stop['rto_extra_fee'],
                 'rto_reason' => $stop['rto_reason'],
                 'rto_payment_deadline' => $stop['rto_payment_deadline'],
+                'rto_fee_paid' => (bool) $stop['rto_fee_paid'],
                 'volume_m3' => (float) $stop['volume_m3'],
                 'notes' => $stop['notes'],
                 'products' => $stop['products'] === null ? [] : explode('||', $stop['products']),
@@ -156,7 +157,8 @@ class RouteService
                 'declared_weight_kg' => (float) $order['declared_weight_kg'],
                 'real_weight_kg' => $order['real_weight_kg'] === null ? null : (float) $order['real_weight_kg'],
                 'rto_extra_fee' => $order['rto_extra_fee'] === null ? null : (float) $order['rto_extra_fee'],
-                'rto_payment_deadline' => $order['rto_payment_deadline']
+                'rto_payment_deadline' => $order['rto_payment_deadline'],
+                'rto_fee_paid' => (bool) $order['rto_fee_paid']
             ];
         }, $this->routeDAO->getHeldOrdersForCourier((int) $courier['user_id']));
     }

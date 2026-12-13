@@ -108,6 +108,39 @@
             padding: 0;
         }
     </style>
+    <style>
+        .inbox-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .inbox-item {
+            border: 1px solid rgba(148, 163, 184, 0.28);
+            border-radius: 12px;
+            padding: 12px 14px;
+        }
+
+        .inbox-item.unread {
+            border-left: 4px solid var(--primary);
+            background-color: var(--page-soft);
+        }
+
+        .inbox-head {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .inbox-item p {
+            margin: 6px 0 0;
+            white-space: pre-wrap;
+        }
+    </style>
 </head>
 
 <body>
@@ -292,6 +325,13 @@
             <div id="csvFeedback" class="csv-feedback" role="status" aria-live="polite" hidden></div>
         </section>
 
+        <!-- Messages sent from the public Contact page (js/admin-messages.js) -->
+        <section class="card contact-inbox" aria-label="Contact messages">
+            <h2>Contact messages <span class="badge badge-warning" id="inboxUnread" hidden></span></h2>
+            <p class="text-muted" id="inboxEmpty">Loading messages...</p>
+            <ul class="inbox-list" id="inboxList"></ul>
+        </section>
+
         <p class="text-muted">Live operational and financial metrics calculated from the database.</p>
     </main>
 </div>
@@ -299,10 +339,9 @@
 <!-- ===== SCRIPTS ===== -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="js/admin_dashboard.js?v=4"></script>
+<script src="js/admin-messages.js"></script>
 <script src="js/topbar.js"
-        data-name="Carlos Pinto"
         data-role="Admin"
-        data-username="admin"
         data-profile="admin_profile.html"></script>
 </body>
 </html>

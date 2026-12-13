@@ -323,3 +323,15 @@ INSERT INTO route_stop (
     route_id, order_id, stop_sequence, attempt_no, delivered_at
 ) VALUES
     (11, 22, 2, 1, NULL);
+
+-- =====================================================================
+-- CONTACT MESSAGES (public Contact page -> Admin dashboard)
+-- =====================================================================
+
+INSERT INTO contact_message (name, email, subject, message, is_read, created_at) VALUES
+    ('Teresa Lima', 'teresa.lima@example.com', 'delivery',
+     'Hello, do you deliver to Braga on Saturdays? I would like to send a parcel this weekend.',
+     FALSE, NOW() - INTERVAL 2 HOUR),
+    ('Bruno Dias', 'bruno.dias@example.com', 'account',
+     'I registered as a courier yesterday. How long does the Staff approval usually take?',
+     TRUE, NOW() - INTERVAL 1 DAY);

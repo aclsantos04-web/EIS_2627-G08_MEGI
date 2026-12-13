@@ -11,7 +11,7 @@
 
 class DatabaseMigration
 {
-    private const VERSION = 4;
+    private const VERSION = 5;
 
     public static function migrate(PDO $db): void
     {
@@ -62,6 +62,24 @@ class DatabaseMigration
                 }
 
                 self::registerVersion($db, 4);
+            }
+
+            if ($version < 5) {
+                // Messages from the public Contact page
+                $db->exec("
+                    CREATE TABLE IF NOT EXISTS contact_message (
+                      message_id  INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                      name        VARCHAR(100) NOT NULL,
+                      email       VARCHAR(150) NOT NULL,
+                      subject     VARCHAR(50) NOT NULL,
+                      message     VARCHAR(2000) NOT NULL,
+                      is_read     BOOLEAN NOT NULL DEFAULT FALSE,
+                      created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                      KEY idx_contact_created (created_at)
+                    ) ENGINE=InnoDB
+                ");
+
+                self::registerVersion($db, 5);
             }
             
         } finally {
