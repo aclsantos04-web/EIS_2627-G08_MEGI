@@ -269,7 +269,9 @@ CREATE TABLE payment (
   amount             DECIMAL(10,2) NOT NULL,
   gateway_reference  VARCHAR(100),                   -- id returned by MockGateway
   checkout_url       VARCHAR(500),                   -- MockGateway hosted checkout page (WP1)
-  status             ENUM('pending','succeeded','failed') NOT NULL DEFAULT 'pending',
+  -- refund_due: paid at MockGateway after the order was cancelled; the
+  -- order stays cancelled and the money must be returned to the client
+  status             ENUM('pending','succeeded','failed','refund_due') NOT NULL DEFAULT 'pending',
   created_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   paid_at            DATETIME,
   CONSTRAINT fk_payment_order FOREIGN KEY (order_id) REFERENCES orders(order_id)
