@@ -98,7 +98,9 @@ INSERT INTO vehicle (vehicle_id, courier_id, type_id, license_plate, model, max_
   (3, 5, 1, 'BK-0001', 'Urban Arrow cargo bike', 15.000, 0.0800, 'approved', 2, NOW() - INTERVAL 133920 MINUTE, NOW() - INTERVAL 135360 MINUTE),
   (4, 6, 3, '12-AB-34', 'Peugeot Partner', 700.000, 4.0000, 'approved', 2, NOW() - INTERVAL 126720 MINUTE, NOW() - INTERVAL 128160 MINUTE),
   (5, 7, 2, '98-ZZ-11', 'Yamaha NMAX', 30.000, 0.1500, 'pending', NULL, NULL, NOW() - INTERVAL 1440 MINUTE),
-  (6, 6, 4, '77-TR-22', 'Mercedes Atego', 3000.000, 18.0000, 'disapproved', 2, NOW() - INTERVAL 7200 MINUTE, NOW() - INTERVAL 57600 MINUTE);
+  (6, 6, 4, '77-TR-22', 'Mercedes Atego', 3000.000, 18.0000, 'disapproved', 2, NOW() - INTERVAL 7200 MINUTE, NOW() - INTERVAL 57600 MINUTE),
+  (7, 6, 3, '32-CD-56', 'Renault Trafic', 800.000, 5.0000, 'approved', 2, NOW() - INTERVAL 43200 MINUTE, NOW() - INTERVAL 44640 MINUTE),
+  (8, 6, 2, '64-EF-82', 'Honda PCX 125', 30.000, 0.1500, 'approved', 2, NOW() - INTERVAL 28800 MINUTE, NOW() - INTERVAL 30240 MINUTE);
 
 INSERT INTO vehicle_decision (vehicle_id, decided_by, previous_status, decision, justification, decided_at) VALUES
   (1, 2, 'pending', 'approved', 'Insurance and inspection verified', NOW() - INTERVAL 141120 MINUTE),
@@ -106,7 +108,9 @@ INSERT INTO vehicle_decision (vehicle_id, decided_by, previous_status, decision,
   (3, 2, 'pending', 'approved', 'Insurance and inspection verified', NOW() - INTERVAL 133920 MINUTE),
   (4, 2, 'pending', 'approved', 'Insurance and inspection verified', NOW() - INTERVAL 126720 MINUTE),
   (6, 2, 'pending', 'approved', 'Insurance and inspection verified', NOW() - INTERVAL 56160 MINUTE),
-  (6, 2, 'approved', 'disapproved', 'Periodic inspection expired', NOW() - INTERVAL 7200 MINUTE);
+  (6, 2, 'approved', 'disapproved', 'Periodic inspection expired', NOW() - INTERVAL 7200 MINUTE),
+  (7, 2, 'pending', 'approved', 'Insurance and inspection verified', NOW() - INTERVAL 43200 MINUTE),
+  (8, 2, 'pending', 'approved', 'Insurance and inspection verified', NOW() - INTERVAL 28800 MINUTE);
 
 INSERT INTO vehicle_document (document_id, vehicle_id, doc_type, file_path, expiry_date, uploaded_at, review_status, reviewed_by, reviewed_at) VALUES
   (1, 1, 'insurance', 'uploads/documents/vehicle1_insurance_1.pdf', CURDATE() + INTERVAL 200 DAY, NOW() - INTERVAL 141120 MINUTE, 'validated', 2, NOW() - INTERVAL 139680 MINUTE),
@@ -121,7 +125,11 @@ INSERT INTO vehicle_document (document_id, vehicle_id, doc_type, file_path, expi
   (10, 5, 'insurance', 'uploads/documents/vehicle5_insurance_10.pdf', CURDATE() + INTERVAL 365 DAY, NOW() - INTERVAL 1440 MINUTE, 'pending', NULL, NULL),
   (11, 5, 'inspection', 'uploads/documents/vehicle5_inspection_11.pdf', CURDATE() + INTERVAL 365 DAY, NOW() - INTERVAL 1440 MINUTE, 'pending', NULL, NULL),
   (12, 6, 'insurance', 'uploads/documents/vehicle6_insurance_12.pdf', CURDATE() + INTERVAL 100 DAY, NOW() - INTERVAL 57600 MINUTE, 'validated', 2, NOW() - INTERVAL 56160 MINUTE),
-  (13, 6, 'inspection', 'uploads/documents/vehicle6_inspection_13.pdf', CURDATE() - INTERVAL 30 DAY, NOW() - INTERVAL 57600 MINUTE, 'validated', 2, NOW() - INTERVAL 56160 MINUTE);
+  (13, 6, 'inspection', 'uploads/documents/vehicle6_inspection_13.pdf', CURDATE() - INTERVAL 30 DAY, NOW() - INTERVAL 57600 MINUTE, 'validated', 2, NOW() - INTERVAL 56160 MINUTE),
+  (14, 7, 'insurance', 'uploads/documents/vehicle7_insurance_14.pdf', CURDATE() + INTERVAL 300 DAY, NOW() - INTERVAL 44640 MINUTE, 'validated', 2, NOW() - INTERVAL 43200 MINUTE),
+  (15, 7, 'inspection', 'uploads/documents/vehicle7_inspection_15.pdf', CURDATE() + INTERVAL 180 DAY, NOW() - INTERVAL 44640 MINUTE, 'validated', 2, NOW() - INTERVAL 43200 MINUTE),
+  (16, 8, 'insurance', 'uploads/documents/vehicle8_insurance_16.pdf', CURDATE() + INTERVAL 250 DAY, NOW() - INTERVAL 30240 MINUTE, 'validated', 2, NOW() - INTERVAL 28800 MINUTE),
+  (17, 8, 'inspection', 'uploads/documents/vehicle8_inspection_17.pdf', CURDATE() + INTERVAL 120 DAY, NOW() - INTERVAL 30240 MINUTE, 'validated', 2, NOW() - INTERVAL 28800 MINUTE);
 
 INSERT INTO alert (user_id, document_id, alert_type, message, is_read, created_at) VALUES
   (4, 2, 'expiring', 'Inspection of AA-12-BC expires in 2 days.', 0, NOW() - INTERVAL 1440 MINUTE),
