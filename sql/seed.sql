@@ -281,3 +281,45 @@ UPDATE orders
 SET rto_payment_deadline = DATE_ADD(reweighed_at, INTERVAL 7 DAY)
 WHERE rto_extra_fee IS NOT NULL
   AND reweighed_at IS NOT NULL;
+
+
+-- WP4: RTO adjustment paid, awaiting delivery resumption
+INSERT INTO orders (
+    order_id, client_id, dtype_id, tariff_id,
+    origin_address, origin_lat, origin_long,
+    dest_address, dest_lat, dest_long,
+    distance_km, declared_weight_kg, declared_volume_m3,
+    price, status, attempt, real_weight_kg,
+    reweighed_by, reweighed_at, rto_extra_fee,
+    rto_reason, rto_payment_deadline, created_at, paid_at
+) VALUES (
+    22, 11, 1, 2,
+    'Matosinhos — Rua Brito Capelo', 41.182400, -8.689400,
+    'Maia — Praça do Município', 41.235700, -8.619900,
+    13.20, 7.500, 0.0900,
+    13.18, 'rto_hold', 1, 11.000,
+    6, NOW() - INTERVAL 180 MINUTE, 5.28,
+    'Real weight 11.000 kg is above the declared 7.500 kg.',
+    NOW() - INTERVAL 180 MINUTE + INTERVAL 7 DAY,
+    NOW() - INTERVAL 240 MINUTE,
+    NOW() - INTERVAL 235 MINUTE
+);
+
+INSERT INTO order_line (order_id, product_id, quantity) VALUES
+    (22, 6, 1);
+
+INSERT INTO payment (
+    order_id, purpose, amount, gateway_reference,
+    status, created_at, paid_at
+) VALUES
+    (22, 'order', 13.18, 'MG-100022', 'succeeded',
+        NOW() - INTERVAL 236 MINUTE,
+        NOW() - INTERVAL 235 MINUTE),
+    (22, 'rto_adjustment', 5.28, 'MG-300022', 'succeeded',
+        NOW() - INTERVAL 120 MINUTE,
+        NOW() - INTERVAL 115 MINUTE);
+
+INSERT INTO route_stop (
+    route_id, order_id, stop_sequence, attempt_no, delivered_at
+) VALUES
+    (11, 22, 2, 1, NULL);

@@ -140,6 +140,15 @@ class OrderDAO
                 o.status,
                 o.price,
                 o.created_at,
+                o.rto_extra_fee,
+                EXISTS (
+                    SELECT 1
+                    FROM payment p
+                    WHERE p.order_id = o.order_id
+                      AND p.purpose = 'rto_adjustment'
+                      AND p.status = 'succeeded'
+                      AND p.amount = o.rto_extra_fee
+                ) AS rto_payment_confirmed,
                 dt.name AS delivery_type
             FROM orders o
             INNER JOIN delivery_type dt

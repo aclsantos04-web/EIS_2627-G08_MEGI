@@ -14,7 +14,8 @@ const ORDER_STATUSES = {
     paid: ["Paid", "badge-success"],
     initiated: ["Initiated", "badge-warning"],
     in_progress: ["In Progress", "badge-info"],
-    rto_hold: ["RTO Hold", "badge-danger"],
+    rto_hold: ["RTO Hold", "badge-warning"],
+    rto_resolved: ["RTO Resolved", "badge-success"],
     rto_expired: ["RTO Expired", "badge-danger"],
     completed: ["Completed", "badge-success"],
     returned: ["Returned", "badge-warning"],
@@ -129,6 +130,14 @@ function selectOrderFilter(filter) {
     renderOrders();
 }
 
+// Checks whether the additional RTO fee has been settled
+function isRtoResolved(order) {
+    return order.status === "rto_hold" &&
+        (
+            Number(order.rto_payment_confirmed) === 1 ||
+            (order.rto_extra_fee !== null && Number(order.rto_extra_fee) === 0)
+        );
+}
 
 // Checks whether an order belongs to the selected filter
 function matchesFilter(order) {
@@ -138,9 +147,7 @@ function matchesFilter(order) {
 
         case "active":
             return ["paid", "initiated", "in_progress"].includes(order.status) ||
-                (order.status === "rto_hold" &&
-                    outstandingPayments !== null &&
-                    !getOutstandingPayment(order));
+                isRtoResolved(order);
 
         case "finished":
             return ["completed", "returned", "cancelled", "rto_expired"].includes(order.status);
@@ -182,7 +189,7 @@ function renderOrders() {
         const row = document.createElement("tr");
         const cell = document.createElement("td");
 
-        cell.colSpan = 4;
+        cell.colSpan = 7;
         cell.className = "empty-row";
 
         if (activeFilter === "required" && outstandingPayments === null) {
@@ -224,7 +231,11 @@ function renderOrders() {
         const statusCell = document.createElement("td");
         const badge = document.createElement("span");
 
-        const status = ORDER_STATUSES[order.status] ||
+        const displayStatus = isRtoResolved(order)
+            ? "rto_resolved"
+            : order.status;
+
+        const status = ORDER_STATUSES[displayStatus] ||
             [order.status, "badge-info"];
 
         badge.className = "badge " + status[1];
