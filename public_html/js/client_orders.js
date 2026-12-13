@@ -112,7 +112,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             element.append(municipality, document.createElement('br'), addressDetails);
         } else {
-            element.textContent = address || '—';
+            const location = document.createElement('strong');
+            location.textContent = address || '—';
+
+            const addressDetails = document.createElement('span');
+            addressDetails.textContent = '—';
+
+            element.append(location, document.createElement('br'), addressDetails);
         }
 
         const coords = document.createElement('small');
@@ -206,13 +212,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // Return to Origin payment panel (WP4)
-    const rtoPanel = document.getElementById('rtoPanel');
-
     if (order.rto_reason || order.rto_extra_fee != null ||
         ['rto_hold', 'rto_expired', 'returned'].includes(order.status)) {
 
         status = await renderRtoPanel(order, orderId, status);
-        rtoPanel.hidden = false;
     }
 
     // Draws the tracker using the latest order status
@@ -414,6 +417,7 @@ function renderStatusSteps(status) {
 async function renderRtoPanel(order, orderId, status) {
     const panel = document.getElementById('rtoPanel');
     panel.replaceChildren();
+    panel.hidden = false;
 
     function money(value) {
         return '€' + Number(value).toFixed(2);
@@ -457,16 +461,17 @@ async function renderRtoPanel(order, orderId, status) {
     const reason = createElement(
         'p',
         'rto-reason',
-        difference > 0
-            ? 'The courier confirmed that the actual parcel weight exceeds the declared weight.'
+        difference > 0 && order.rto_extra_fee != null
+            ? 'This weight discrepancy results in an additional fee of ' +
+                money(order.rto_extra_fee) + '.'
             : order.rto_reason || 'Additional delivery adjustment.'
     );
 
     const weightGrid = createElement('div', 'rto-weight-grid');
 
     [
-        ['Declared weight', declaredWeight + ' kg'],
-        ['Actual weight', actualWeight != null ? actualWeight + ' kg' : '—'],
+        ['Declared', declaredWeight + ' kg'],
+        ['Actual', actualWeight != null ? actualWeight + ' kg' : '—'],
         ['Difference', difference != null
             ? (difference > 0 ? '+' : '') + difference + ' kg'
             : '—']
@@ -481,7 +486,11 @@ async function renderRtoPanel(order, orderId, status) {
         weightGrid.append(item);
     });
 
-    weightSection.append(reason, weightGrid);
+    weightSection.append(
+        createElement('h4', '', 'Weight Discrepancy'),
+        weightGrid,
+        reason
+    );
 
     // Additional payment breakdown
     const breakdown = createElement('div', 'rto-breakdown');
@@ -503,19 +512,19 @@ async function renderRtoPanel(order, orderId, status) {
 
     addBreakdownRow('Original payment', money(order.price));
 
-    if (order.rto_remaining_fee != null && order.rto_distance_adjustment != null) {
-        addBreakdownRow('Weight adjustment', money(order.rto_remaining_fee));
-        addBreakdownRow('Distance adjustment', money(order.rto_distance_adjustment));
+    if (Number(order.rto_remaining_fee) > 0) {
+        addBreakdownRow('Weight adjustment fee', money(order.rto_remaining_fee));
+    }
+
+    if (Number(order.rto_distance_adjustment) > 0) {
+        addBreakdownRow('RTO distance charge', money(order.rto_distance_adjustment));
     }
 
     if (order.rto_extra_fee != null) {
         addBreakdownRow('Additional fee', money(order.rto_extra_fee), true);
 
         if (order.total_delivery_cost != null) {
-            addBreakdownRow(
-                'Total adjusted delivery cost',
-                money(order.total_delivery_cost)
-            );
+            addBreakdownRow('Total delivery cost', money(order.total_delivery_cost));
 
             breakdown.lastElementChild.classList.add('rto-adjusted-total');
         }
@@ -602,22 +611,9 @@ async function renderRtoPanel(order, orderId, status) {
 
             paymentMessage.textContent = 'The shipment was returned to its origin.';
 
-        } else if (paymentStatus === 'succeeded') {
-            title.textContent = 'Return to Origin — Payment Confirmed';
-            badge.className = 'badge badge-success';
-            badge.textContent = 'Payment Confirmed';
-
-            paymentMessage.textContent = status === 'RTO Hold'
-                ? 'The additional fee has been paid. The courier can resume the delivery.'
-                : 'The additional fee has been paid.';
-
-        } else if (paymentStatus === 'not_required') {
-            badge.className = 'badge badge-info';
-            badge.textContent = 'No Additional Payment Required';
-
-            paymentMessage.textContent = status === 'RTO Hold'
-                ? 'The courier can resume the delivery.'
-                : '';
+         } else if (paymentStatus === 'succeeded' || paymentStatus === 'not_required') {
+            panel.hidden = true;
+            return status;
 
         } else if (status === 'RTO Hold' && paymentStatus === 'pending') {
             title.textContent = 'Additional Payment Required';
@@ -628,7 +624,7 @@ async function renderRtoPanel(order, orderId, status) {
 
             paymentButton.textContent = deadlineExpired
                 ? 'Check Payment Status'
-                : 'Continue Payment';
+                : 'Pay ' + money(order.rto_extra_fee);
 
             paymentButton.hidden = false;
 

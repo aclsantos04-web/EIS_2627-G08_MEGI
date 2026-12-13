@@ -956,7 +956,7 @@ select.invalid {
 
 .rto-panel {
     margin-bottom: 16px;
-    padding: 20px;
+    padding: 16px;
     background: #fff;
     border: 1px solid var(--border);
     border-top: 4px solid #D99A36;
@@ -968,7 +968,7 @@ select.invalid {
     justify-content: space-between;
     gap: 12px;
     flex-wrap: wrap;
-    margin-bottom: 16px;
+    margin-bottom: 12px;
 }
 
 .rto-panel-heading h3 {
@@ -977,37 +977,63 @@ select.invalid {
 
 .rto-panel-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 35fr) minmax(0, 65fr);
     gap: 24px;
 }
 
+.rto-panel-grid h4 {
+    margin: 0 0 10px;
+}
+
 .rto-reason {
-    margin: 0 0 14px;
-    font-size: 14px;
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
 }
 
 .rto-weight-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    position: relative;
+    gap: 12px;
+    margin: 14px 0;
 }
 
 .rto-weight-grid > div {
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    padding: 12px;
-    border-radius: 8px;
-    background: var(--bg);
+    align-items: center;
+    gap: 4px;
+}
+
+.rto-weight-grid .info-label {
+    font-size: 12px;
 }
 
 .rto-weight-grid strong {
+    font-size: 22px;
+}
+
+.rto-weight-grid::before {
+    content: "→";
+    position: absolute;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: var(--warning);
     font-size: 20px;
 }
 
 .rto-weight-grid > div:last-child {
-    background: #FFF4E1;
-    color: #A66B15;
+    grid-column: 1 / -1;
+    flex-direction: row;
+    justify-content: center;
+    gap: 8px;
+}
+
+.rto-weight-grid > div:last-child strong {
+    font-size: 16px;
+    color: var(--warning);
 }
 
 .rto-breakdown {
@@ -1033,7 +1059,7 @@ select.invalid {
     border-top: 1px solid var(--border);
     font-weight: 700;
     color: var(--primary);
-    font-size: 18px;
+    font-size: 22px;
 }
 
 .rto-adjusted-total {
@@ -1047,8 +1073,8 @@ select.invalid {
     justify-content: space-between;
     gap: 20px;
     flex-wrap: wrap;
-    margin-top: 16px;
-    padding-top: 14px;
+    margin-top: 12px;
+    padding-top: 10px;
     border-top: 1px solid var(--border);
 }
 
@@ -1076,12 +1102,6 @@ select.invalid {
 
     .status-tracker-container {
         padding: 20px 12px;
-    }
-}
-
-@media (max-width: 480px) {
-    .rto-weight-grid {
-        grid-template-columns: 1fr;
     }
 }
 
@@ -1240,14 +1260,7 @@ select.invalid {
     color: var(--warning);
 }
 
-#rtoPanel .rto-weight-grid > div {
-    background: rgba(255, 255, 255, 0.6);
-}
 
-#rtoPanel .rto-weight-grid > div:last-child {
-    color: var(--warning);
-    background: rgba(217, 154, 54, 0.15);
-}
 
 #rtoPanel .rto-breakdown-total {
     color: var(--warning);
@@ -1298,4 +1311,67 @@ select.invalid {
 
 .map-address-grid .delivery-address {
     padding: 4px 10px;
+}
+
+/* Delivery addresses below the map */
+.map-address-grid {
+    gap: 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+
+.map-address-grid .delivery-address {
+    border-left: 0;
+    padding: 4px 16px;
+}
+
+.map-address-grid .destination-address {
+    border-left: 1px solid var(--border);
+}
+
+.map-address-grid .info-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    margin-bottom: 5px;
+}
+
+.map-address-grid .info-label::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.origin-address .info-label::before {
+    background: #2E9E57;
+}
+
+.destination-address .info-label::before {
+    background: #D64545;
+}
+
+.map-address-grid .info-value strong {
+    font-size: 15px;
+}
+
+.map-address-grid .info-value span {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.map-address-grid .info-value small {
+    font-size: 11px;
+    opacity: 0.8;
+}
+
+@media (max-width: 480px) {
+    .map-address-grid .destination-address {
+        border-left: 0;
+        border-top: 1px solid var(--border);
+        margin-top: 10px;
+        padding-top: 10px;
+    }
 }
