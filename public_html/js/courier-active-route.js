@@ -17,9 +17,10 @@
    - stops can be reordered only before the route starts
    - an order on RTO hold (too heavy) is set aside: it stays linked
      to this courier, but the rest of the route goes on and the route
-     can end. If the client pays, the courier resumes it: back on this
-     route, or (route already ended) as a new order reserved for them
-     in Available Orders. Unpaid past the deadline, it expires (WP4).
+     can end. Once payment is confirmed, the system automatically
+     resumes the order when vehicle capacity allows, or reserves it
+     for the same courier if the original route has ended.
+     Unpaid past the deadline, it expires (WP4).
    ========================================================= */
 
 const vehicleSelect = document.getElementById("vehicle");
@@ -30,7 +31,7 @@ const cancelButton = document.getElementById("cancelOrder");
 let route = null;
 let busy = false;
 let map = null;             // Leaflet map, redrawn when the stops change
-let heldFilter = "all";
+
 
 
 /* ---------------------------------------------------------
@@ -110,15 +111,14 @@ async function loadHeldOrders() {
     section.hidden = held.length === 0;
 
     held.forEach(function (order) {
-        const card = el("li", "order-card");
-        card.dataset.payment = order.rto_fee_paid ? "ready" : "waiting";
+        const card = el("li", "order-card");      
 
         const head = el("div", "order-card-head");
 
         head.append(
             el("strong", "", "Order #" + order.order_id + " · " + order.delivery_type),
             order.rto_fee_paid
-                ? el("span", "badge badge-success", "Client paid · resuming")
+                ? el("span", "badge badge-success", "Client paid · awaiting resumption")
                 : el("span", "badge badge-danger", "Set aside · awaiting payment")
         );
 
@@ -146,58 +146,7 @@ async function loadHeldOrders() {
         renderRtoPayment(order, rto);
     });
 
-    updateHeldFilters();
 }
-
-// Update held order filters and their counters
-function updateHeldFilters() {
-    const cards = Array.from(
-        document.querySelectorAll("#heldOrders .order-card")
-    );
-
-    const waiting = cards.filter(function (card) {
-        return card.dataset.payment === "waiting";
-    }).length;
-
-    const ready = cards.filter(function (card) {
-        return card.dataset.payment === "ready";
-    }).length;
-
-    document.getElementById("heldAllCount").textContent = cards.length;
-    document.getElementById("heldWaitingCount").textContent = waiting;
-    document.getElementById("heldReadyCount").textContent = ready;
-
-    let visible = 0;
-
-    cards.forEach(function (card) {
-        const matches = heldFilter === "all" ||
-            card.dataset.payment === heldFilter;
-
-        card.hidden = !matches;
-
-        if (matches) {
-            visible++;
-        }
-    });
-
-    document.getElementById("heldFilterEmpty").hidden = visible !== 0;
-
-    document.querySelectorAll(".held-filter").forEach(function (button) {
-        const active = button.dataset.filter === heldFilter;
-
-        button.classList.toggle("active", active);
-        button.setAttribute("aria-pressed", String(active));
-    });
-}
-
-
-// Filter orders without requesting data from the server again
-document.querySelectorAll(".held-filter").forEach(function (button) {
-    button.addEventListener("click", function () {
-        heldFilter = button.dataset.filter;
-        updateHeldFilters();
-    });
-});
 
 /* ---------------------------------------------------------
    2. SMALL HELPERS
@@ -596,7 +545,7 @@ function stageOf(stop) {
     }
     if (stop.order_status === "rto_hold") {
         return stop.rto_fee_paid
-            ? { text: "Client paid · resuming", badge: "badge-success" }
+            ? { text: "Client paid · awaiting resumption", badge: "badge-success" }
             : { text: "Set aside · awaiting payment", badge: "badge-danger" };
     }
     if (stop.picked_up) {
@@ -796,21 +745,6 @@ function renderRtoPayment(stop, box) {
 
     showDeadline(stop.rto_payment_deadline);
 
-
-    // Payment actions
-    const actions = el("div", "rto-actions");
-
-    const resumeButton = el(
-        "button",
-        "btn btn-success btn-small",
-        "Resume Delivery"
-    );
-    resumeButton.type = "button";
-    resumeButton.hidden = true;
-
-    actions.append(resumeButton);
-
-
     // Only display extra messages when necessary
     const paymentNotice = el("p", "order-meta");
     paymentNotice.setAttribute("role", "status");
@@ -824,7 +758,6 @@ function renderRtoPayment(stop, box) {
         weightRow,
         paymentRow,
         paymentNotice,
-        actions,
         paymentError
     );
 
@@ -878,28 +811,19 @@ function renderRtoPayment(stop, box) {
                         : "badge badge-danger";
 
                     badge.textContent = paid
-                        ? "Client paid · resuming"
+                        ? "Client paid · awaiting resumption"
                         : "Set aside · awaiting payment";
                 }
 
-                // Update the filters for orders from previous routes
-                if (card.closest("#heldOrders")) {
-                    card.dataset.payment = paid ? "ready" : "waiting";
-                    updateHeldFilters();
-                }
             }
 
-            // Paid: the server resumes the order by itself (back onto this
-            // route, or as a reserved offer on Available Orders), so there
-            // is nothing to press. Reload to show where it went.
+            // Paid orders are resumed automatically by the backend
             deadline.element.hidden = paid;
-            resumeButton.hidden = true;
 
             if (paid) {
                 paymentNotice.hidden = false;
-                paymentNotice.textContent = "The client paid the extra fee: the order is resumed automatically " +
-                    "(back on your route, or on Available Orders if the route has ended or the vehicle is full).";
-                setTimeout(reloadRoute, 3000);
+                paymentNotice.textContent =
+                    "Delivery will resume automatically when possible.";
             }
 
             // Keep exceptional payment information visible
@@ -940,8 +864,6 @@ function renderRtoPayment(stop, box) {
                 }
             }
 
-            resumeButton.hidden = true;
-
             paymentError.textContent = error.message;
             paymentError.hidden = false;
 
@@ -949,51 +871,6 @@ function renderRtoPayment(stop, box) {
             checkingPayment = false;
         }
     }
-
-
-    // Resume the delivery after payment confirmation
-    resumeButton.addEventListener("click", async function () {
-        if (busy || checkingPayment) {
-            return;
-        }
-
-        busy = true;
-        resumeButton.disabled = true;
-
-        paymentError.textContent = "";
-        paymentError.hidden = true;
-
-        try {
-            const result = await fleetRequest("api/rto.php", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    order_id: stop.order_id,
-                    decision: "resume"
-                })
-            });
-
-            // Route already ended: the order is now reserved for this
-            // courier on Available Orders
-            if (result && result.route_finished) {
-                alert("Order #" + stop.order_id + " is waiting for you on Available Orders.");
-            }
-
-            await reloadRoute();
-
-        } catch (error) {
-            paymentError.textContent = error.message;
-            paymentError.hidden = false;
-
-        } finally {
-            busy = false;
-            resumeButton.disabled = false;
-
-            if (route !== null) {
-                showStatus();
-            }
-        }
-    });
 
     // Automatically refresh the payment status every 30 seconds
     async function refreshPaymentStatus() {

@@ -669,37 +669,6 @@
 
         /* ---------- Orders set aside after re-weighing ---------- */
 
-        .held-filters {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            margin: 16px 0;
-        }
-
-        .held-filter {
-            padding: 8px 14px;
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            background: var(--card);
-            color: var(--muted);
-            font: inherit;
-            font-size: 13px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: background .2s, color .2s;
-        }
-
-        .held-filter:hover {
-            border-color: var(--primary);
-            color: var(--primary);
-        }
-
-        .held-filter.active {
-            background: var(--primary);
-            border-color: var(--primary);
-            color: #fff;
-        }
-
         #heldOrders {
             display: grid;
             grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
@@ -774,32 +743,13 @@
             color: #C0392B;
         }
 
-        .rto-actions {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 8px;
-        }
-
         #heldOrders .rto-box {
             flex: 1;
         }
 
-        #heldOrders .rto-actions {
-            margin-top: auto;
-        }
-
-        #heldFilterEmpty {
-            margin-top: 16px;
-        }
-
         #heldOrders .order-meta {
             margin-bottom: 8px;
-        }     
-
-        .rto-actions:not(:has(button:not([hidden]))) {
-            display: none;
-        }        
+        }            
         
     </style>
     <!-- Who is logged in: accounts.js (users) + session.js (the logged-in user).
@@ -948,27 +898,12 @@
             <!-- Orders set aside on RTO hold from routes that already ended (WP4) -->
             <section class="orders-section" id="heldSection" hidden>
                 <h2>Set aside after re-weighing</h2>
-                <p>Orders on hold due to weight discrepancies. Resume delivery once the additional fee is paid. Payment statuses are updated automatically.</p>
-
-                <!-- Filter held orders by payment status -->
-                <div class="held-filters" role="group" aria-label="Filter orders on hold">
-                    <button type="button" class="held-filter active" data-filter="all" aria-pressed="true">
-                        All (<span id="heldAllCount">0</span>)
-                    </button>
-
-                    <button type="button" class="held-filter" data-filter="waiting" aria-pressed="false">
-                        Awaiting payment (<span id="heldWaitingCount">0</span>)
-                    </button>
-
-                    <button type="button" class="held-filter" data-filter="ready" aria-pressed="false">
-                        Ready to resume (<span id="heldReadyCount">0</span>)
-                    </button>
-                </div>
+                <p>Orders temporarily on hold due to weight discrepancies. Deliveries resume automatically once payment is confirmed and vehicle capacity allows.</p>
 
                 <ol class="route-orders" id="heldOrders"></ol>
 
-                <p id="heldFilterEmpty" class="text-muted" hidden>
-                    No orders match this filter.
+                <p class="text-muted">
+                    Payment statuses are updated automatically.
                 </p>
             </section>
         </main>
@@ -982,7 +917,7 @@
     <script src="js/validation.js"></script>
     <script src="js/fleet-api.js"></script>
     <script src="js/route-map.js"></script>
-    <script src="js/courier-active-route.js?v=9"></script>
+    <script src="js/courier-active-route.js?v=10"></script>
 <!-- Top bar (notifications + user menu), built by js/topbar.js -->
 <script src="js/topbar.js"
         data-role="Courier"
