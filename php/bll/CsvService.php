@@ -7,6 +7,7 @@
  */
 
 require_once __DIR__ . '/../dal/CsvDAO.php';
+require_once __DIR__ . '/PricingService.php';
 
 class CsvService
 {
@@ -409,6 +410,13 @@ class CsvService
             throw new InvalidArgumentException("Coordinates out of range.");
         }
 
+        // Validate numeric shipment measurements
+        foreach (['distance_km', 'declared_weight_kg', 'declared_volume_m3'] as $column) {
+            if (!is_numeric($row[$column] ?? '')) {
+                throw new InvalidArgumentException("Missing or invalid {$column}.");
+            }
+        }
+        
         $distanceKm = (float) ($row['distance_km'] ?? 0);
         $weightKg   = (float) ($row['declared_weight_kg'] ?? 0);
         $volumeM3   = (float) ($row['declared_volume_m3'] ?? 0);
@@ -417,17 +425,27 @@ class CsvService
             throw new InvalidArgumentException("distance_km, declared_weight_kg, and declared_volume_m3 must all be > 0.");
         }
 
-        if (($row['price'] ?? '') !== '' && (float) $row['price'] > 0) {
-            $price = round((float) $row['price'], 2);
-        } else {
-            $volumetricWeight = $volumeM3 * (float) $tariff['volumetric_factor'];
-            $chargeableWeight = max($weightKg, $volumetricWeight);
-            $rawPrice = (float) $tariff['base_fee']
-                      + ($distanceKm * (float) $tariff['rate_km'])
-                      + ($chargeableWeight * (float) $tariff['rate_kg']);
-            $price = round($rawPrice * (float) $deliveryType['price_multiplier'], 2);
-        }
+         // Calculate the price using the shared pricing service
+        $pricingService = new PricingService();
 
+        $pricing = $pricingService->calculatePrice(
+            $distanceKm,
+            $weightKg,
+            $volumeM3,
+            (int) $tariff['tariff_id']
+        );
+
+        $price = round(
+            $pricing['price'] * (float) $deliveryType['price_multiplier'],
+            2
+        );
+
+        if (!is_finite($price) || $price <= 0 || $price > 99999999.99) {
+            throw new InvalidArgumentException(
+                'The calculated price is outside the supported range.'
+            );
+        }
+        
         // Imported orders always start as Pending payment: the client then
         // pays through WP1, so every paid order has a matching payment record
         $status = 'pending_payment';
