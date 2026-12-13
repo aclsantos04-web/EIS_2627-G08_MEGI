@@ -346,3 +346,19 @@ INSERT INTO contact_message (name, email, subject, message, is_read, created_at)
     ('Bruno Dias', 'bruno.dias@example.com', 'account',
      'I registered as a courier yesterday. How long does the Staff approval usually take?',
      TRUE, NOW() - INTERVAL 1 DAY);
+
+
+-- Staff demo: expired and expiring documents
+UPDATE vehicle_document
+SET expiry_date = CURDATE() - INTERVAL 2 DAY
+WHERE document_id = 2;
+
+UPDATE vehicle_document
+SET expiry_date = CURDATE() + INTERVAL 2 DAY
+WHERE document_id = 17;
+
+UPDATE alert
+SET alert_type = 'expired',
+    message = 'Inspection of AA-12-BC has expired.'
+WHERE document_id = 2
+  AND alert_type = 'expiring';
