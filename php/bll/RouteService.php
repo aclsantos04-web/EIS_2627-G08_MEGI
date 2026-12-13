@@ -302,11 +302,29 @@ class RouteService
 
                 $proposalIds = array_values($offered);
             }
+            
+            // Validate the cumulative weight and volume before creating the route
+            $load = $this->totalLoad($orders);
 
-            // When the vehicle is chosen now, it must carry everything
             if ($vehicleId !== null) {
-                $load = $this->totalLoad($orders);
                 $this->requireUsableVehicle($courier, $vehicleId, $load);
+            } else {
+                // At least one eligible vehicle must be able to carry the entire load
+                $hasUsableVehicle = false;
+
+                foreach ($this->vehicleService->getCourierVehicles($courier) as $vehicle) {
+                    if ($this->vehicleProblem($vehicle, $load['weight_kg'], $load['volume_m3']) === '') {
+                        $hasUsableVehicle = true;
+                        break;
+                    }
+                }
+
+                if (!$hasUsableVehicle) {
+                    throw new DomainException(
+                        'None of your eligible vehicles can carry the total weight and volume of these orders.',
+                        422
+                    );
+                }
             }
 
             $routeId = $this->routeDAO->create($courierId, $vehicleId);
