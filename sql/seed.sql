@@ -278,6 +278,9 @@ INSERT INTO dispatch_proposal (order_id, courier_id, distance_km, offered_at, ex
   (14, 4, 2.10, NOW() - INTERVAL 38 MINUTE, NOW() - INTERVAL 37 MINUTE, 'declined', NOW() - INTERVAL 37 MINUTE),
   (14, 5, 4.60, NOW() - INTERVAL 37 MINUTE, NOW() - INTERVAL 36 MINUTE, 'expired', NULL),
   (13, 6, 5.80, NOW() - INTERVAL 4 MINUTE, NOW() - INTERVAL 3 MINUTE, 'expired', NULL);
+  (19, 6, NULL, NOW(), NOW() + INTERVAL 5 MINUTE, 'pending', NULL),
+  (20, 6, NULL, NOW(), NOW() + INTERVAL 5 MINUTE, 'pending', NULL),
+  (21, 6, NULL, NOW(), NOW() + INTERVAL 5 MINUTE, 'pending', NULL);
 -- Paid orders 13, 14, 19, 20 and 21 have no open offer: the dispatcher
 -- (WP3, DispatchService) offers each one, for 5 minutes, to the nearest
 -- courier who is free and has a valid vehicle that can carry it. In this
