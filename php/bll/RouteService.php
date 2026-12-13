@@ -211,7 +211,8 @@ class RouteService
                 'notes' => $order['notes'],
                 // Back from RTO hold after the client paid: already weighed,
                 // reserved for the courier who weighed it (WP4)
-                'resumed_after_rto' => !empty($order['reweighed_at'])
+                'resumed_after_rto' => $order['rto_extra_fee'] !== null
+                    && (int) $order['pickup_required'] === 0
             ];
         }, $rows);
     }
@@ -416,7 +417,25 @@ class RouteService
 
             if (!in_array($route['status'], ['initiated', 'in_progress'], true)) {
                 throw new DomainException('This route has already ended.', 409);
-            }          
+            } 
+            
+                        // Collected parcels must be returned before cancellation
+            $stops = $this->routeDAO->getStops($routeId);
+
+            foreach ($stops as $stop) {
+                if (
+                    in_array($stop['order_status'], ['initiated', 'in_progress'], true) &&
+                    $stop['reweighed_at'] !== null &&
+                    (int) $stop['pickup_required'] === 0 &&
+                    $stop['delivered_at'] === null &&
+                    !$returnConfirmed
+                ) {
+                    throw new DomainException(
+                        'Confirm that collected parcels have been returned to their pickup locations.',
+                        409
+                    );
+                }
+            }
             
             // Orders on RTO hold are not released: they stay set aside and
             // linked to this courier until the client pays (WP4)

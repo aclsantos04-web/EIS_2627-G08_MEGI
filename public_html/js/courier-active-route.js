@@ -197,19 +197,8 @@ function showStatus() {
         "route-started", isStarted()
     );
     startButton.disabled = busy;
-    // Prevent cancellation while collected parcels are awaiting delivery
-    const hasCollectedOrders = route.stops.some(function (stop) {
-        return stop.picked_up &&
-            !isFinished(stop) &&
-            ["initiated", "in_progress"].includes(stop.order_status);
-    });
-
-    cancelButton.disabled = busy || hasCollectedOrders;
-
-    cancelButton.title = hasCollectedOrders
-        ? "Deliver all collected parcels before cancelling the route."
-        : "";
     cancelButton.textContent = route.stops.length === 1 ? "Cancel Order" : "Cancel Route";
+    cancelButton.disabled = busy;
 }
 
 // Progress bar based on pickups and deliveries
@@ -882,6 +871,9 @@ cancelButton.addEventListener("click", async function () {
             return;
         }
     }
+    busy = true;
+    try {
+        await cancelRoute(route.route_id, returnConfirmed);
         window.location.href = "courier-available-orders.html";
     } catch (error) {
         routeError.textContent = error.message;

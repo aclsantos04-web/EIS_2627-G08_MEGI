@@ -51,6 +51,8 @@ class DispatchProposalDAO
                 o.attempt,
                 o.paid_at,
                 o.reweighed_at,
+                o.rto_extra_fee,
+                o.pickup_required,
                 dt.name AS delivery_type,
                 c.name AS client_name
             FROM dispatch_proposal p

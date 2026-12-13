@@ -52,6 +52,23 @@ class ReweighingDAO
         return $order ?: null;
     }
 
+    // Confirma uma nova recolha mantendo a pesagem anterior
+    public function confirmNewPickup(int $orderId): bool
+    {
+        $sql = "
+            UPDATE orders
+            SET pickup_required = 0
+            WHERE order_id = ?
+              AND pickup_required = 1
+              AND status IN ('initiated', 'in_progress')
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$orderId]);
+
+        return $stmt->rowCount() === 1;
+    }    
+    
     // Regista o peso real sem alterar o estado da encomenda
     public function saveRealWeight(int $orderId, int $courierId, float $realWeight): bool
     {
